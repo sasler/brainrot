@@ -6631,6 +6631,20 @@
               ]
             }
           ]
+        },
+        {
+          "model": "OpenAI GPT 6.3 Astra",
+          "modelId": "gpt-6-3-astra",
+          "date": "2026-12-12",
+          "linesOfCode": 1557,
+          "path": "/games/kart-racing/gpt-6-3-astra/index.html",
+          "features": [
+            "sound",
+            "music",
+            "3d",
+            "particles",
+            "powerups"
+          ]
         }
       ]
     },

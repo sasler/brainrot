@@ -12,6 +12,7 @@ export const MODEL_CATALOG = {
   "gpt-5-6-sol": { displayName: "OpenAI GPT 5.6 Sol", family: "OpenAI GPT", company: "OpenAI", color: "#37F6E7" },
   "gpt-5-6-terra": { displayName: "OpenAI GPT 5.6 Terra", family: "OpenAI GPT", company: "OpenAI", color: "#2DD4BF" },
   "gpt-5-6-luna": { displayName: "OpenAI GPT 5.6 Luna", family: "OpenAI GPT", company: "OpenAI", color: "#14B8A6" },
+  "gpt-6-3-astra": { displayName: "OpenAI GPT 6.3 Astra", family: "OpenAI GPT", company: "OpenAI", color: "#60F5BC" },
   "fable-5": { displayName: "Claude Fable 5", family: "Claude", company: "Anthropic", color: "#C96656" },
   "sonnet-4-6": { displayName: "Claude Sonnet 4.6", family: "Claude", company: "Anthropic", color: "#D97757" },
   "opus-4-6": { displayName: "Claude Opus 4.6", family: "Claude", company: "Anthropic", color: "#E58A65" },
@@ -40,6 +41,7 @@ const MODEL_SORT_ORDER = new Map([
   ["gpt-5-6-sol", 0],
   ["gpt-5-6-terra", 1],
   ["gpt-5-6-luna", 2],
+  ["gpt-6-3-astra", 3],
 ]);
 
 for (const [modelId, model] of Object.entries(MODEL_CATALOG)) {
@@ -54,6 +56,8 @@ for (const [alias, modelId] of Object.entries({
   "gpt 5.6 luna": "gpt-5-6-luna",
   "gpt 5.6 sol": "gpt-5-6-sol",
   "gpt 5.6 terra": "gpt-5-6-terra",
+  "gpt 6.3 astra": "gpt-6-3-astra",
+  "astra 6.3": "gpt-6-3-astra",
   "gemini 3.1 pro": "gemini-3-1-pro",
   "gemini neon 4": "gemini-neon-4",
   "gemini 4 neon": "gemini-neon-4",

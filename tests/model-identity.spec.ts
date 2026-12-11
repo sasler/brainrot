@@ -72,16 +72,21 @@ test.describe("Model identity system", {
     await expect(versionCard).toHaveAttribute("data-model-color", "#8B7CFF");
   });
 
-  test("Google Gemini Neon 4 has a model profile and Sunbeam Kart Rally card", async ({ page }) => {
-    await page.goto("/models/gemini-neon-4");
-    await expect(page.getByRole("heading", { name: "Google Gemini Neon 4" })).toBeVisible();
-    await expect(page.locator('[data-game-id="kart-racing"]')).toBeVisible();
+  for (const [modelId, name, color] of [
+    ["gemini-neon-4", "Google Gemini Neon 4", "#00C2FF"],
+    ["gpt-6-3-astra", "OpenAI GPT 6.3 Astra", "#60F5BC"],
+  ]) {
+    test(`${name} has a model profile and Sunbeam Kart Rally card`, async ({ page }) => {
+      await page.goto(`/models/${modelId}`);
+      await expect(page.getByRole("heading", { name })).toBeVisible();
+      await expect(page.locator('[data-game-id="kart-racing"]')).toBeVisible();
 
-    await page.goto("/games/kart-racing");
-    const versionCard = page.locator('[data-model-id="gemini-neon-4"]');
-    await expect(versionCard).toContainText("Google Gemini Neon 4");
-    await expect(versionCard).toHaveAttribute("data-model-color", "#00C2FF");
-  });
+      await page.goto("/games/kart-racing");
+      const versionCard = page.locator(`[data-model-id="${modelId}"]`);
+      await expect(versionCard).toContainText(name);
+      await expect(versionCard).toHaveAttribute("data-model-color", color);
+    });
+  }
 
   for (const viewport of [
     { name: "mobile", width: 320, height: 480 },
