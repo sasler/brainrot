@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Perihelion Post — The Sidereal Mail</title>
+  <style>
+    :root {
+      --paper:#ffefd0; --gold:#f3c079; --mint:#78f3d9; --coral:#ff9772;
+      --ink:#061922; --rule:#ccac6b69;
+      font:clamp(13px,1.95vh,18px) Georgia,serif;
+      color:var(--paper); background:#04131b;
+    }
+    * {box-sizing:border-box}
+    body {margin:0; width:100vw; height:100vh; overflow:hidden; user-select:none}
+    canvas, #hud, #cover, #help {position:absolute; inset:0; width:100%; height:100%}
+    #sky, #chart, #hud {pointer-events:none}
+    #sky {z-index:-1}
+    #view {cursor:crosshair}
+    [hidden] {display:none!important}
+    button, .small, label, kbd, output, .tag {
+      font: bold .86rem/1.35 'Cascadia Mono',Consolas,monospace;
+      letter-spacing:.075em; text-transform:uppercase;
+    }
+    button {
+      color:var(--paper); background:none; border:1px solid var(--rule);
+      cursor:pointer; padding:.62rem .95rem; pointer-events:auto;
+    }
+    button:is(:hover,:focus-visible) {color:white; border-color:var(--mint); background:#17605e70}
+    .primary {
+      background:linear-gradient(112deg,#ffdf94,#edac61); color:var(--ink);
+      border:1px solid #ffdf97; box-shadow:inset 0 0 0 3px #55320d,inset 0 0 0 4px #ffdb95;
+      padding:1.04rem 1.6rem; font-size:1rem;
+    }
+    .primary:is(:hover,:focus-visible) {background:#9dfbe4; color:#051b26}
+    .small, label {color:var(--gold)}
+    h1,h2,p {margin:0; font-weight:normal}
+    h2 {font-size:clamp(22px,3.8vh,38px); margin:.3rem 0}
+    p {font:1.18rem/1.45 Georgia,serif; color:#efe4cc}
+    #cover {
+      display:flex; align-items:center; padding:0 6vw;
+      background:linear-gradient(90deg,#03121bf7,#03151edb 31%,#03141c00 61%);
+    }
+    article {width:44vw}
+    #insignia {width:10rem; color:var(--gold); margin-bottom:1.5rem}
+    h1 {font-size:min(9vw,15vh); line-height:.9; letter-spacing:-.065em; margin:1.6rem 0}
+    h1 i {color:var(--gold); font-weight:normal}
+    #summary {font-size:1.34rem; max-width:27em; width:90%; text-wrap:balance}
+    .actions {display:flex; align-items:center; gap:1.2rem; margin:2rem 0 1.2rem}
+    #brief, #prediction {
+      position:absolute; top:3vh; padding:0 2.2vw; text-shadow:0 2px 6px black;
+      max-width:29vw;
+    }
+    #prediction {right:0; text-align:right}
+    #prediction h2 {color:var(--mint)}
+    #prediction.bad h2 {color:var(--coral)}
+    #coach {
+      position:absolute; left:2.2vw; bottom:22vh; width:17vw; font-size:1.08rem;
+      border-left:2px solid var(--gold); padding-left:.9rem; text-wrap:balance;
+      background:linear-gradient(90deg,#031620d9,transparent);
+    }
+    #tools {position:absolute; right:2.2vw; bottom:22vh; display:flex; gap:.45rem}
+    footer {
+      pointer-events:auto; position:absolute; bottom:0; left:0; right:0;
+      border-top:1px solid var(--rule); padding:1.4vh 2.2vw;
+      background:linear-gradient(#0b2730f7,#04141cf7);
+    }
+    #desk, .readout, .scale, #keys {display:flex; align-items:center; justify-content:space-between}
+    #desk {gap:3vw}
+    .dial {flex:1}
+    output {font-size:1.12rem; letter-spacing:0; color:var(--paper)}
+    .scale {margin:.3rem 0; gap:.35rem}
+    .scale button {padding:0; width:1.7rem; height:1.7rem; font-size:1.1rem}
+    .rail {position:relative; flex:1; height:.5rem; background:#24454a}
+    input {
+      position:absolute; margin:0; height:1.7rem; width:100%; top:-.6rem; cursor:pointer;
+      appearance:none; background:none;
+    }
+    input::-webkit-slider-thumb {appearance:none; width:.6rem; height:1.2rem; background:#ffedd2; border:1px solid #675036}
+    .mark {position:absolute; background:var(--mint); top:-.4rem; width:2px; height:1.3rem; pointer-events:none}
+    .mark::after {content:""; position:absolute; top:-.22rem; left:-.17rem; border:.24rem solid transparent; border-top-color:var(--mint)}
+    #keys {color:#b4ccc9; font-size:.82rem; text-transform:none; letter-spacing:.01em; margin-top:.5rem}
+    #help {display:grid; place-items:center; background:#03111bd9; z-index:2}
+    section {width:min(640px,85vw); padding:2rem; background:#08242e; border:1px solid var(--gold)}
+    section p {margin:1rem 0; font-size:1.1rem}
+    b {color:var(--mint)}
+    @media (max-height:540px), (max-width:920px) {
+      :root {font-size:11px}
+      #desk {gap:1.5vw}
+      #coach,#tools {bottom:24vh}
+      #keys {font-size:.77rem}
+      .primary {padding:.95rem}
+    }
+  </style>
+  <script type="importmap">
+    {"imports":{"three":"/vendor/three/0.185.1/three.module.min.js","three/addons/":"/vendor/three/0.185.1/addons/"}}
+  </script>
+</head>
+<body>
+  <canvas id="sky"></canvas>
+  <canvas id="view" aria-label="Orbital flight chart"></canvas>
+  <canvas id="chart"></canvas>
+  <div id="hud" hidden>
+    <div id="brief">
+      <div class="small" id="route"></div>
+      <h2 id="name"></h2>
+      <p id="objective"></p>
+      <div class="small" id="score"></div>
+    </div>
+    <div id="prediction">
+      <div class="small" id="eta"></div>
+      <h2 id="outcome"></h2>
+      <p id="detail"></p>
+      <div class="small" id="budget"></div>
+    </div>
+    <p id="coach"></p>
+    <div id="tools">
+      <button id="reset" title="Return to the mast">R Retry</button>
+      <button id="sound">M ♪</button>
+      <button id="manual">? Guide</button>
+    </div>
+    <footer>
+      <div id="desk">
+        <div class="dial"></div><div class="dial"></div><div class="dial"></div>
+        <button id="fire" class="primary">Launch ↗</button>
+      </div>
+      <div id="keys" class="small">
+        <span id="timing"></span><span>← → Aim · ↑ ↓ Burn · Shift for fine steps</span>
+        <span>Drag to aim · Right-drag to orbit · Wheel to zoom</span><span>Space to fire</span>
+      </div>
+    </footer>
+  </div>
+  <div id="cover">
+    <article>
+      <svg id="insignia" viewBox="0 0 156 56" fill="none" stroke="currentColor" stroke-width="1.7">
+        <path d="M51 18H4l8 7h34m2 5H17l9 6h24m2 5H31l10 5h16M105 18h47l-8 7h-34m-2 5h31l-9 6h-24m-2 5h21l-10 5H99"/>
+        <circle cx="78" cy="28" r="26"/><circle cx="78" cy="28" r="22" stroke-dasharray="1 3"/>
+        <path d="M63 18h30v20H63zM63 18l15 12 15-12M63 38l11-11m8 0 11 11"/>
+      </svg>
+      <div id="edition" class="small"></div>
+      <h1 id="headline"></h1>
+      <p id="summary"></p>
+      <div class="actions">
+        <button class="primary" id="start"></button><button id="other"></button>
+      </div>
+      <div class="small" id="hint"></div>
+    </article>
+  </div>
+  <div id="help" hidden>
+    <section>
+      <div class="small">Sidereal Mail &nbsp; / &nbsp; Flight school</div>
+      <h2>Lead the moving port</h2>
+      <p>Fly through the <b>numbered letters</b> in order. Intercept the mint port where it will be when you arrive. The thin circle at the end of your plot shows its future position.</p>
+      <p><b>Q / E</b> chooses when to leave Aster. You inherit its velocity. A heading of 0° adds speed along the orbit, +90° pushes outward. Drag from the ship or use the arrows. Hold Shift for precision.</p>
+      <p>The gold route and mint marks coach your first runs. Tune the launch until the forecast reads <b>Delivered</b>. The window shows how many nearby launches succeed. The striped giant bends your course. A close pass can help.</p>
+      <p><b>Space</b> fires. In flight, <b>P</b> holds time for corrections. Aim against your motion to brake. Launch and corrections share one Δv allowance. Press <b>C</b> to center, <b>J / L</b> to orbit, <b>+ / −</b> to zoom.</p>
+      <button class="primary" id="back">Resume · Esc</button> <button id="quit">Title</button>
+    </section>
+  </div>
+  <script type="module">
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+const $ = id => document.getElementById(id);
+
+// Distances in chart units, time in orbital seconds. All events fall on a fixed tick.
+const TAU = Math.PI * 2, DEG = TAU / 360, HZ = 30, MU = 10000;
+const {sin, cos, sqrt, atan2, hypot, abs, round, min, max} = Math;
+const clamp = (x, a, b) => min(b, max(a, x));
+const distance = (p, q) => hypot(p.x - q.x, p.y - q.y);
+const radius = p => hypot(p.x, p.y);
+const wrap = a => (a % 360 + 360) % 360;
+function randomStream(seed) {
+  let n = seed >>> 0;
+  return () => ((n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296);
+}
+
+// Specify an ellipse by one desired encounter (position and true anomaly).
+function world(name, r, angle, tick, e, f) {
+  const a = r * (1 + e * cos(f)) / (1 - e * e);
+  const n = sqrt(MU / (a * a * a));
+  const minor = sqrt(1 - e * e);
+  const E = atan2(minor * sin(f), e + cos(f));
+  const m0 = E - e * sin(E) - n * tick / HZ;
+  const c = cos(angle - f), s = sin(angle - f);
+  function at(t) {
+    const m = (m0 + n * t / HZ) % TAU;
+    let u = m;
+    for (let i = 0; i < 5; i++) u -= (u - e * sin(u) - m) / (1 - e * cos(u));
+    const x = a * (cos(u) - e), y = a * minor * sin(u);
+    const speed = n * a / (1 - e * cos(u));
+    const vx = -speed * sin(u), vy = speed * minor * cos(u);
+    return {x:c*x - s*y, y:s*x + c*y, vx:c*vx - s*vy, vy:s*vx + c*vy};
+  }
+  const cache = new Map();
+  function pos(t) {
+    if (!cache.has(t)) cache.set(t,at(t));
+    return cache.get(t);
+  }
+  return {name,a,e,period:TAU/n,at,pos};
+}
+
+function velocity(p, heading, burn) {
+  const angle = atan2(p.y, p.x) + Math.PI/2 - heading*DEG;
+  return {...p, vx:p.vx + burn*cos(angle), vy:p.vy + burn*sin(angle)};
+}
+function launch(c, aim) {
+  return {...velocity(c.home.pos(aim.tick), aim.heading, aim.burn),
+    tick:aim.tick, start:aim.tick, cleared:false, mail:0, result:null, relative:0};
+}
+
+// Restricted gravity from the sun and the massive wandering planet. The two
+// postal stations are test bodies. Split both kicks symmetrically at close passes.
+function kick(p, giant, dt) {
+  const dx = giant.x - p.x, dy = giant.y - p.y;
+  const star = -MU * dt / (p.x*p.x + p.y*p.y) ** 1.5;
+  const pull = 34 * dt / (dx*dx + dy*dy) ** 1.5;
+  p.vx += star*p.x + pull*dx;
+  p.vy += star*p.y + pull*dy;
+}
+function integrate(c, p) {
+  let giant = c.giant.pos(p.tick);
+  const parts = radius(p) < 40 || distance(p, giant) < 21 ? 4 : 1;
+  const dt = 1 / (HZ * parts);
+  for (let i = 1; i <= parts; i++) {
+    kick(p, giant, dt/2);
+    p.x += dt*p.vx;
+    p.y += dt*p.vy;
+    giant = c.giant.pos(p.tick + i/parts);
+    kick(p, giant, dt/2);
+  }
+  p.tick++;
+}
+function step(c, p) {
+  integrate(c, p);
+  const next = c.mail[p.mail];
+  if (next && distance(p, next) <= c.reach) p.mail++;
+  const away = distance(p, c.home.pos(p.tick));
+  if (away > 10) p.cleared = true;
+  if (radius(p) < 17) p.result = 'Solar impact';
+  else if (distance(p, c.giant.pos(p.tick)) < 10) p.result = 'Giant impact';
+  else if (p.cleared && away < 7) p.result = 'Home impact';
+  else if (radius(p) > 227) p.result = 'Escaped';
+  else if (c.port && distance(p, c.port.pos(p.tick)) <= c.dock) {
+    const target = c.port.pos(p.tick);
+    p.relative = hypot(p.vx - target.vx, p.vy - target.vy);
+    p.result = p.relative > c.limit ? 'Too fast' :
+      p.mail < c.mail.length ? 'Missing mail' : 'Delivered';
+  } else if (p.tick >= c.deadline) p.result = 'Time expired';
+}
+
+// This is also the generator's witness flight. Only the diagnostic sampling
+// differs between a plotted flight and a plain delivery check.
+function fly(c, start, trace = false) {
+  const p = {...start}, path = [];
+  let miss = Infinity;
+  while (!p.result) {
+    if (trace && (p.tick - start.tick) % 3 === 0) path.push({x:p.x, y:p.y});
+    const before = p.mail;
+    step(c, p);
+    if (trace && c.port) {
+      if (before !== p.mail) miss = Infinity;
+      miss = min(miss, distance(p, c.mail[p.mail] || c.port.pos(p.tick)));
+    }
+  }
+  if (trace) path.push({x:p.x, y:p.y});
+  return {p, path, miss};
+}
+
+const routes = ['First light','Rosewater','The blue hour','Long shadow','Aphelion','Night crossing','Last post'];
+const ports = ['Lumen','Vesper','Citrine','Nacre','Saffron','Indigo','Solstice'];
+const seeds = [27182,18830,27730,7865,142407,24758,19922];
+function measure(c) {
+  let wins = 0;
+  const w = c.witness;
+  // Same 125 neighbouring launches in physical units at every tier.
+  for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (let t = -2; t <= 2; t++) {
+    const aim = {tick:w.tick + t*25, heading:w.heading + a*8, burn:w.burn + b*.18};
+    if (aim.burn <= c.fuel && fly(c, launch(c, aim)).p.result === 'Delivered') wins++;
+  }
+  return wins / 125;
+}
+function contract(level, seed) {
+  const rand = randomStream(seed);
+  const tier = min(level, 6);
+  for (let attempt = 0; attempt < 48; attempt++) {
+    const tick = (12 + Math.floor(rand()*37))*5;
+    const heading = round(8 + rand()*34);
+    const burn = (145 + round(rand()*40))/100;
+    const witness = {tick, heading, burn};
+    const angle = (level === 0 ? 212 : 125 + 260*rand())*DEG;
+    const home = world('Aster', 81, angle, tick, .02 + rand()*.05, rand()*TAU);
+    const duration = round((21 + tier*1.6 + rand()*3)*HZ);
+    const giant = world('Brontë', 115 + rand()*7, angle + 1.2 + rand()*3.8, tick + duration/2, .08, rand()*TAU);
+    const c = {level, seed, witness, home, giant, mail:[], deadline:tick + duration,
+      reach:14 - 1.8*tier, dock:21 - 2.2*tier, limit:4.65 - .45*tier,
+      fuel:burn + 1.65 - tier*.22};
+    // First fly into empty space, then put the receiving port on an ellipse
+    // through that point. Re-fly to find first contact with its moving boundary.
+    const arrival = fly(c, launch(c, witness)).p;
+    if (arrival.result !== 'Time expired' || radius(arrival) < 124 || radius(arrival) > 182) continue;
+    c.port = world(ports[level%7], radius(arrival), atan2(arrival.y, arrival.x),
+      arrival.tick, .055, rand()*TAU);
+    c.deadline += 15*HZ;
+    const check = fly(c, launch(c, witness), true);
+    if (check.p.result !== 'Delivered' || check.p.tick - tick < duration*.53) continue;
+    const count = 1 + Math.floor((tier+1)/2);
+    for (let i = 0; i < count; i++) {
+      c.mail.push(check.path[round((i+1)*(check.path.length-1)/(count+1))]);
+    }
+    const proof = fly(c, launch(c, witness), true);
+    if (proof.p.result !== 'Delivered') continue;
+    c.ribbon = proof.path;
+    c.basin = measure(c);
+    c.grade = c.basin >= .62 ? 'Gentle' : c.basin >= .40 ? 'Fair' :
+      c.basin >= .19 ? 'Tricky' : c.basin >= .08 ? 'Tight' : 'Needle';
+    return c;
+  }
+  // An unlucky endless seed must still pass the full witness check.
+  return contract(level, seeds[tier]);
+}
+
+
+// A naval chronometer in a midnight sea. Burnished brass carries the mechanism,
+// amber enamel carries mail, and luminous sea glass marks a safe rendezvous.
+const renderer = new THREE.WebGLRenderer({canvas:$('view'), antialias:true, alpha:true});
+const scene = new THREE.Scene();
+const camera = new THREE.OrthographicCamera(-1,1,1,-1,1,1800);
+const vector = (x,y,z=0) => new THREE.Vector3(x,y,z);
+const ctx = $('chart').getContext('2d');
+const brass = (color, shine = 35) => new THREE.MeshPhongMaterial({
+  color, specular:0xffdd9d, shininess:shine, side:THREE.DoubleSide
+});
+const gold = brass(0xd79842), pale = brass(0xffd989), bronze = brass(0x754421);
+const enamel = brass(0x194350), red = brass(0xd8421b), ivory = brass(0xffefd4);
+const lit = color => new THREE.MeshBasicMaterial({color, side:THREE.DoubleSide});
+const mint = lit(0x76ffe0), hot = lit(0xffdc7a);
+scene.add(new THREE.HemisphereLight(0xffedd7,0x354374,1.15));
+function lamp(color, strength, x,y,z) {
+  const light = new THREE.DirectionalLight(color,strength);
+  light.position.set(x,y,z);
+  scene.add(light);
+}
+lamp(0xffdfae,2.1,-3,4,4);
+lamp(0x87e8ff,1.25,4,-3,1);
+const sunlight = new THREE.PointLight(0xffad48,8500,340,2);
+sunlight.position.z = 16;
+scene.add(sunlight);
+
+function group(parent=scene) {
+  const g = new THREE.Group();
+  parent.add(g);
+  return g;
+}
+function mesh(parent, geometry, material, z=0) {
+  const m = new THREE.Mesh(geometry,material);
+  m.position.z = z;
+  parent.add(m);
+  return m;
+}
+function ring(parent, r, width, material, z, segments=144) {
+  return mesh(parent,new THREE.TorusGeometry(r,width,6,segments),material,z);
+}
+function turned(parent, profile, material, sides=144) {
+  const geo = new THREE.LatheGeometry(profile.map(([r,z]) => new THREE.Vector2(r,z)),sides);
+  return mesh(parent,geo.rotateX(Math.PI/2),material);
+}
+function plate(parent, points, depth, material, z) {
+  const shape = new THREE.Shape(points.map(([x,y])=>new THREE.Vector2(x,y)));
+  return mesh(parent,new THREE.ExtrudeGeometry(shape,{
+    depth, bevelSize:.32, bevelThickness:.32, bevelSegments:1
+  }),material,z);
+}
+function repeat(parent, geometry, material, count, r, z, offset=0) {
+  const copies = new THREE.InstancedMesh(geometry,material,count);
+  for (let i=0; i<count; i++) {
+    const a = i*TAU/count + offset;
+    copies.setMatrixAt(i,new THREE.Matrix4().makeRotationZ(a).setPosition(r*cos(a),r*sin(a),z));
+  }
+  parent.add(copies);
+  return copies;
+}
+function paint(size, draw) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  draw(canvas.getContext('2d'),size);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+function halo(parent, size, stops, z=0) {
+  const map = paint(256, (b,s)=>{
+    const gradient = b.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);
+    for (const [t,color] of stops) gradient.addColorStop(t,color);
+    b.fillStyle=gradient;
+    b.fillRect(0,0,s,s);
+  });
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map, blending:THREE.AdditiveBlending, depthWrite:false
+  }));
+  sprite.scale.setScalar(size);
+  sprite.position.z=z;
+  parent.add(sprite);
+  return sprite;
+}
+
+const dial = group();
+turned(dial,[[196,-16],[196,-8],[199,-6],[210,-6],[214,-9],[214,-15],[211,-17],[196,-16]],bronze);
+turned(dial,[[192,-8],[194,-5],[197,-5],[197,-7],[210,-7],[210,-5],[213,-5],[216,-9]],gold);
+turned(dial,[[198,-5.7],[210,-5.7]],enamel);
+for (const r of [194,198,210,213]) ring(dial,r,.52,pale,-5);
+repeat(dial,new THREE.BoxGeometry(3,.5,.5),pale,360,208,-5.3);
+repeat(dial,new THREE.BoxGeometry(7,1,.65),gold,72,206,-5.3);
+repeat(dial,new THREE.BoxGeometry(4,2,1.5),pale,12,201,-4.7);
+repeat(dial,new THREE.BoxGeometry(6,3,4),bronze,180,216,-12);
+repeat(dial,new THREE.OctahedronGeometry(3.4),gold,12,194,-4);
+repeat(dial,new THREE.BoxGeometry(2,.52,.45),gold,240,180,-11);
+repeat(dial,new THREE.BoxGeometry(6,.9,.65),gold,24,182,-11);
+repeat(dial,new THREE.OctahedronGeometry(2.3),pale,24,188,-10);
+ring(dial,184,.32,gold,-11);
+repeat(dial,new THREE.BoxGeometry(159,3,2),bronze,6,115,-18,TAU/12);
+repeat(dial,new THREE.BoxGeometry(159,.5,1),gold,6,115,-16.8,TAU/12);
+ring(dial,61,.38,bronze,-12);
+ring(dial,179,.38,bronze,-12);
+const gears = [];
+function gear(x,y,r,z,count) {
+  const g = group(dial);
+  g.position.set(x,y,z);
+  turned(g,[[r-4,-2],[r-4,0],[r,0],[r,-2],[r-4,-2]],bronze,80);
+  ring(g,r-3,.45,gold,.3,80);
+  repeat(g,new THREE.BoxGeometry(3,2.6,2),gold,count,r+.8,-1);
+  repeat(g,new THREE.BoxGeometry(r-4,3,1.8),bronze,6,(r-4)/2,-1);
+  turned(g,[[0,2],[4,2],[6,0],[6,-3]],gold,24);
+  gears.push(g);
+}
+gear(0,0,45,-11,52);
+gear(-61,29,20,-11,24);
+gear(56,-37,19,-11,24);
+const corona = group();
+const rays = [];
+for (let i=0;i<64;i++) {
+  const a = i*TAU/64, length = i%8===0 ? 41 : i%2===0 ? 32 : 24;
+  rays.push(new THREE.BufferGeometry().setFromPoints([
+    vector(14,-1.7),vector(length,0),vector(14,1.7)
+  ]).rotateZ(a));
+}
+const sunburst=mergeGeometries(rays);
+sunburst.computeVertexNormals();
+mesh(corona,sunburst,gold,-1);
+rays.forEach(g=>g.dispose());
+ring(corona,20,.8,pale,0);
+ring(corona,24,.34,gold,0);
+mesh(corona,new THREE.SphereGeometry(17,48,32),lit(0xffd561));
+const glow = halo(corona,142,[[0,'#fffbe9'],[.18,'#ffb22f'],[.29,'#ff7b13a0'],[.52,'#ff8b1935'],[1,'#ff660000']]);
+glow.material.depthTest=false;
+const core=halo(corona,40,[[0,'white'],[.65,'#fffed4'],[1,'#ff991100']]);
+core.material.depthTest=false;
+
+// Painted cloud bands and storms wrap around the spinning porcelain globes.
+function globe(size, colors, seed) {
+  const g=group();
+  const map=paint(512,(b,s)=>{
+    const rand=randomStream(seed);
+    b.fillStyle=colors[0]; b.fillRect(0,0,s,s);
+    for (let i=0;i<380;i++) {
+      const y=rand()*s;
+      b.fillStyle=colors[Math.floor(rand()*colors.length)];
+      b.globalAlpha=.15+rand()*.63;
+      b.beginPath();
+      for (let x=0;x<=s;x+=4) b.lineTo(x,y+5*sin(TAU*x/s*2+y/53)+3*cos(TAU*x/s*5+y/18));
+      b.lineTo(s,y+rand()*19); b.lineTo(0,y+14); b.fill();
+    }
+    for (let i=0;i<16;i++) {
+      b.globalAlpha=.52;
+      b.beginPath();
+      b.ellipse(32+rand()*448,120+rand()*272,8+rand()*23,rand()*8,0,0,TAU);
+      b.strokeStyle=colors[1]; b.lineWidth=2; b.stroke();
+    }
+  });
+  const planet=mesh(g,new THREE.SphereGeometry(size,48,32),
+    new THREE.MeshPhongMaterial({map,shininess:16,specular:0x606060}));
+  planet.rotation.z=.32;
+  turned(g,[[size*.52,-15],[size*.67,-13],[size*.42,-12],[size*.4,-6],[size*.7,-4]],gold,36);
+  ring(g,size+.7,.43,pale,-2,72);
+  return g;
+}
+const home=globe(7,['#206a9c','#b2eeff','#234ea7','#689be6'],47);
+const giant=globe(10,['#9b4225','#ffebb1','#d37441','#ffb46b'],29);
+const port=globe(9,['#009b94','#96ffdb','#057474','#61dfc2'],82);
+const rings=group(giant);
+rings.rotation.x=-.41;
+rings.rotation.y=.29;
+for (const [r,w] of [[13,1],[15,2],[18,.7]]) turned(rings,[[r,0],[r+w,0]],gold,72);
+ring(port,13,.85,mint,0,80);
+repeat(port,new THREE.OctahedronGeometry(1.8),pale,8,13,0);
+halo(port,65,[[0,'#40efcc99'],[.48,'#15d8bc42'],[1,'#00837700']]);
+const ship=group();
+// A swept-wing dispatch cutter with a glass canopy and a twin exhaust.
+for (const side of [-1,1]) {
+  plate(ship,[[-4,0],[-7,side*6],[3,side*1.5]],1,red,0);
+  plate(ship,[[-6,side*3],[-8,side*4.8],[-1,side*2]],.7,gold,1);
+}
+plate(ship,[[-5,-2],[1,-2.1],[9,0],[1,2.1],[-5,2]],1.5,ivory,1);
+mesh(ship,new THREE.SphereGeometry(1.65,14,10),enamel,2.3).scale.x=1.6;
+const flame=plate(ship,[[-5,-1],[-11,0],[-5,1]],.5,mint,1.1);
+halo(ship,31,[[0,'#87ffe975'],[1,'#26cdcf00']]);
+const letters=Array.from({length:4},()=>{
+  const g=group();
+  plate(g,[[-5,-3.6],[5,-3.6],[5,3.6],[-5,3.6]],.7,gold,0);
+  plate(g,[[-5,3.6],[0,-.6],[5,3.6]],.45,ivory,1);
+  mesh(g,new THREE.SphereGeometry(1.1,10,8),red,1.6);
+  ring(g,7.8,.5,hot,0,40);
+  halo(g,34,[[0,'#ffac3a9c'],[1,'#ffa54100']]);
+  g.scale.setScalar(1.23);
+  return g;
+});
+const tracks=[home,giant,port].map((_,i)=>{
+  const geometry=new THREE.BufferGeometry().setFromPoints(Array.from({length:241},()=>vector(0,0)));
+  const line=new THREE.Line(geometry,new THREE.LineBasicMaterial({color:[0x849eae,0xad875a,0x64b5a4][i]}));
+  scene.add(line);
+  return line;
+});
+function fitTracks(c) {
+  [c.home,c.giant,c.port].forEach((body,i)=>{
+    const geo=tracks[i].geometry;
+    for (let j=0;j<=240;j++) {
+      const p=body.at(j*body.period*HZ/240);
+      geo.attributes.position.setXYZ(j,p.x,p.y,-5);
+    }
+    geo.attributes.position.needsUpdate=true;
+    geo.computeBoundingSphere();
+  });
+}
+
+let W,H,dpr,scale,zoom=1,tilt=.84,yaw=0;
+function resize() {
+  W=innerWidth; H=innerHeight; dpr=min(devicePixelRatio,1.5);
+  renderer.setPixelRatio(dpr);
+  renderer.setSize(W,H,false);
+  for (const id of ['sky','chart']) {
+    $(id).width=round(W*dpr);
+    $(id).height=round(H*dpr);
+    $(id).getContext('2d').scale(dpr,dpr);
+  }
+  const b=$('sky').getContext('2d'), rand=randomStream(34888);
+  const haze=b.createRadialGradient(W*.5,H*.4,0,W*.5,H*.4,W*.61);
+  haze.addColorStop(0,'#124651'); haze.addColorStop(.55,'#08242f'); haze.addColorStop(1,'#020d17');
+  b.fillStyle=haze; b.fillRect(0,0,W,H);
+  for (let i=0;i<18500;i++) {
+    const x=rand()*W, y=rand()*H;
+    const r=rand()**8*1.1+.18;
+    b.fillStyle=rand()<.3?'#ffc576':'#c6f5f4';
+    b.globalAlpha=rand()**4*.78+.035;
+    b.fillRect(x,y,r,r);
+    if (i%390===0) {
+      b.fillRect(x-4,y,9,.8); b.fillRect(x,y-4,.8,9);
+    }
+  }
+  b.globalAlpha=.35;
+  b.strokeStyle='#8cbea6';
+  b.lineWidth=.6;
+  // Constellations etched into the sky at the edges of the instrument.
+  for (const [x,y] of [[.06,.39],[.83,.48],[.19,.25],[.92,.26],[.68,.78]]) {
+    b.beginPath();
+    for(let i=0;i<6;i++) {
+      const px=W*(x+i*.017), py=H*(y+.075*rand());
+      b.lineTo(px,py);
+      b.fillStyle='#ffda91';
+      b.fillRect(px-1.6,py-1.6,3.2,3.2);
+    }
+    b.stroke();
+  }
+  b.globalAlpha=1;
+}
+function frameCamera(cover, time) {
+  const pitch=cover ? 1.03 : tilt;
+  const az=cover ? -.45 + time*.036 : yaw;
+  scale=cover ? min(W/493,H/298) : zoom*min(W/655,H/(520*cos(pitch)+48));
+  const x=cover ? W*.76 : W*.50, y=cover ? H*.52 : H*.425;
+  Object.assign(camera,{left:-x/scale,right:(W-x)/scale,top:y/scale,bottom:(y-H)/scale});
+  camera.position.set(800*sin(az)*sin(pitch),-800*cos(az)*sin(pitch),800*cos(pitch));
+  camera.up.set(0,0,1);
+  camera.lookAt(0,0,0);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+}
+function screen(p,z=0) {
+  const v=vector(p.x,p.y,z).project(camera);
+  return {x:(1+v.x)*W/2,y:(1-v.y)*H/2};
+}
+function unproject(x,y,z) {
+  const ray=new THREE.Raycaster();
+  ray.setFromCamera({x:x/W*2-1,y:1-y/H*2},camera);
+  return ray.ray.intersectPlane(new THREE.Plane(vector(0,0,1),-z),vector(0,0));
+}
+
+
+// The three orbital frequencies are folded into one octave, then sounded as
+// struck chimes above a slowly changing bass line.
+let audio, master, muted=false, beat=0, nextBeat=0, lastClick=0;
+function unlock() {
+  if (!audio) {
+    audio=new AudioContext();
+    master=audio.createGain();
+    master.connect(audio.destination);
+    master.gain.value=muted ? 0 : .36;
+  }
+  if (audio.state==='suspended') audio.resume();
+}
+function tone(hz, seconds, volume, delay=0, end=hz, wave='sine') {
+  if (!audio || muted) return;
+  const t=audio.currentTime+delay, osc=audio.createOscillator(), gain=audio.createGain();
+  osc.type=wave;
+  osc.frequency.setValueAtTime(hz,t);
+  osc.frequency.exponentialRampToValueAtTime(end,t+seconds);
+  gain.gain.setValueAtTime(.0001,t);
+  gain.gain.exponentialRampToValueAtTime(volume,t+.014);
+  gain.gain.exponentialRampToValueAtTime(.0001,t+seconds);
+  osc.connect(gain).connect(master);
+  osc.start(t); osc.stop(t+seconds);
+}
+function notes() {
+  return [c.home,c.giant,c.port].map(b=>{
+    const f=c.port.period/b.period;
+    return 220*f / 2**Math.floor(Math.log2(f));
+  });
+}
+function chime(degree,delay=0) {
+  const hz=notes()[degree%3]*2**Math.floor(degree/3);
+  tone(hz,1.3,.24,delay);
+  tone(hz*2.01,.5,.055,delay);
+}
+function playMusic() {
+  if (!audio || muted || audio.currentTime<nextBeat || !$('help').hidden) return;
+  const n=notes();
+  if (beat%4===0) tone(n[(beat/4)%3]/2,4.2,.13);
+  tone(n[[0,2,1,2,0,1][beat%6]]*(beat%3 ? 1 : 2),2,.046);
+  beat++;
+  nextBeat=audio.currentTime+(probe ? .68 : 1.03);
+}
+function click() {
+  if (audio && audio.currentTime-lastClick>.065) {
+    tone(740,.07,.07,0,540,'triangle');
+    lastClick=audio.currentTime;
+  }
+}
+
+const rates=[0,.5,1,2,4,8];
+let c=contract(0,seeds[0]), mode='title', endless=false, routeSeed=0, level=0;
+let aim,probe,forecast,remaining,rate,clock=0,carry=0,score=0,best=0,earned=0;
+let trail=[], particles=[], drag=null, manualTime=false;
+const onChart=()=>mode==='mast'||mode==='flight';
+const guided=()=>!endless && level<3;
+const pad=n=>String(n).padStart(2,'0');
+const point=()=>probe || c.home.pos(aim.tick);
+const future=()=>probe ? velocity(probe,aim.heading,aim.burn) : launch(c,aim);
+
+function burst(p,color,n=24) {
+  for (let i=0;i<n;i++) {
+    const a=TAU*i/n, speed=12+(i*37%31);
+    particles.push({x:p.x,y:p.y,vx:cos(a)*speed,vy:sin(a)*speed,color,start:clock});
+  }
+}
+function cover(title=false) {
+  $('hud').hidden=true;
+  $('cover').hidden=false;
+  $('help').hidden=true;
+  const win=mode==='win', final=win && !endless && level===6;
+  $('edition').textContent=title ? 'The Sidereal Mail   /   Orbital courier' :
+    (endless ? 'Postal route ' : 'Contract ')+pad(level+1)+'   /   '+c.port.name;
+  $('headline').innerHTML=title ? 'Perihelion<br><i>Post</i>' :
+    final ? 'Route<br><i>complete</i>' : win ? 'Mail<br><i>delivered</i>' : 'Return to<br><i>sender</i>';
+  const why={
+    'Too fast':'Brake before entering the port. Your closing speed was '+probe?.relative.toFixed(2)+' against a limit of '+c.limit.toFixed(2)+'.',
+    'Missing mail':'Cross the numbered envelopes in order before you arrive.',
+    'Time expired':'The port moved out of reach. Adjust departure or add a little burn.',
+    'Solar impact':'Increase your forward speed to clear the sun.',
+    'Giant impact':'Leave a little earlier to slip past Brontë.',
+    'Home impact':'Move away from Aster before it catches you.',
+    'Escaped':'Use a smaller burn to stay inside the brass ring.'
+  };
+  $('summary').textContent=title ? 'Take the helm of a clockwork solar system. Collect the letters and catch a moving world.' :
+    win ? c.mail.length+' of '+c.mail.length+' letters stamped. '+remaining.toFixed(2)+' Δv saved. +'+earned+' points.' :
+    probe.result+'. '+why[probe.result];
+  $('start').textContent=title ? 'Start campaign ↗' : final ? 'Fly endless ↗' : win ? 'Next delivery ↗' : 'Try again ↗';
+  $('other').textContent=title ? 'Endless' : 'Title';
+  $('hint').textContent=title ? 'Enter to begin   ·   Seven deliveries'+(best?'   ·   Best '+best:'') :
+    'Score '+score+'   ·   Best '+best+'   ·   Enter to continue';
+}
+function title() {
+  mode='title'; probe=null; drag=null; particles=[];
+  c=contract(0,seeds[0]);
+  fitTracks(c); cover(true);
+}
+function start(isEndless,seed=seeds[0]) {
+  endless=isEndless; routeSeed=seed>>>0;
+  level=score=0;
+  load();
+}
+function load() {
+  const seed=endless ? (routeSeed + Math.imul(level,2654435761))>>>0 : seeds[level];
+  c=contract(endless ? level+2 : level,seed);
+  fitTracks(c);
+  center();
+  retry(true);
+}
+function center() {yaw=0; tilt=.84; zoom=1}
+function retry(fresh=false) {
+  if (fresh || probe) {
+    // Preserve a player's last launch across retries so a near miss is editable.
+    const tutorial=!endless && level===0;
+    aim=fresh ? {tick:tutorial ? c.witness.tick : 120,heading:tutorial ? 35 : 0,
+      burn:tutorial ? 1.29 : 1.04} : {...departure};
+  }
+  mode='mast'; probe=null; remaining=c.fuel; carry=0; rate=2;
+  trail=[]; particles=[]; drag=null;
+  $('cover').hidden=true; $('hud').hidden=false; $('help').hidden=true;
+  $('route').textContent=(endless ? 'Route '+pad(level+1)+' · '+routeSeed : 'Contract '+pad(level+1)+' / 07')+'   ·   '+c.grade;
+  $('name').textContent=endless ? 'Aster → '+c.port.name : routes[level];
+  chime(0);
+  plot();
+}
+let departure;
+function proceed() {
+  if (mode==='title') start(false);
+  else if (mode==='fail') retry();
+  else if (mode==='win') {
+    if (!endless && level===6) start(true,Date.now());
+    else {level++; load()}
+  }
+}
+function plot() {
+  forecast=fly(c,future(),true);
+  updateDesk();
+}
+function fire() {
+  if (!onChart()) return;
+  if (probe && !aim.burn) {pause();return}
+  if (aim.burn>remaining+1e-8) return;
+  if (!probe) departure={...aim};
+  probe=future();
+  remaining=max(0,remaining-aim.burn);
+  aim.burn=0;
+  mode='flight';
+  if (!rate) rate=2;
+  burst(probe,'#a1ffe7');
+  tone(155,.81,.39,0,33,'triangle');
+  tone(460,.38,.12,.02,110);
+  plot();
+}
+function pause() {
+  if (mode!=='flight') return;
+  rate=rate ? 0 : 2;
+  click(); updateDesk();
+}
+function advance(dt) {
+  if (!$('help').hidden) return;
+  clock+=dt;
+  if (mode!=='flight'||!rate) return;
+  carry+=dt*HZ*rates[rate];
+  const initial=probe.mail;
+  while (carry>=1 && !probe.result) {
+    carry--;
+    if (probe.tick%3===0) trail.push({x:probe.x,y:probe.y});
+    const old=probe.mail;
+    step(c,probe);
+    if (old!==probe.mail) {
+      burst(probe,'#ffcb71',36);
+      chime(3+old); chime(5+old,.1);
+    }
+  }
+  if (probe.result) {
+    const win=probe.result==='Delivered';
+    mode=win?'win':'fail';
+    if (win) {
+      earned=round(500+100*c.mail.length+remaining*180+(c.deadline-probe.tick)/HZ*5);
+      score+=earned; best=max(best,score);
+      [0,1,2,3,5,6].forEach((n,i)=>chime(n,i*.115));
+    } else {
+      tone(175,1.2,.32,0,51,'triangle'); tone(130,1.3,.18,.2,65);
+    }
+    cover();
+  } else if (aim.burn || initial!==probe.mail) plot();
+  else updateReadout();
+}
+
+const dials=[...document.querySelectorAll('.dial')].map((el,i)=>{
+  el.innerHTML='<div class="readout"><label></label><output></output></div>'+
+    '<div class="scale"><button>−</button><div class="rail"><i class="mark"></i>'+
+    '<input type="range"></div><button>+</button></div>';
+  const input=el.querySelector('input'), label=el.querySelector('label');
+  input.id='gauge'+i; label.htmlFor=input.id;
+  input.oninput=()=>adjust(i,Number(input.value));
+  el.querySelectorAll('button').forEach((b,j)=>{
+    b.setAttribute('aria-label',(j?'Increase ':'Decrease ')+['time','heading','burn'][i]);
+    b.onclick=()=>nudge(i,j?1:-1,false);
+  });
+  return {input,label,mark:el.querySelector('i'),rail:el.querySelector('.rail'),output:el.querySelector('output')};
+});
+function values() {return [probe ? rate : aim.tick,aim.heading,round(aim.burn*100)]}
+function adjust(i,v) {
+  if (i===0) {
+    if (probe) rate=clamp(v,0,rates.length-1);
+    else aim.tick=clamp(v,0,10*HZ);
+  }
+  if (i===1) aim.heading=clamp(v,-180,180);
+  if (i===2) aim.burn=clamp(v,0,Math.floor(remaining*100+1e-8))/100;
+  click(); plot();
+}
+function nudge(i,dir,fine) {
+  adjust(i,values()[i]+dir*(fine ? 1 : [probe?1:5,2,5][i]));
+}
+function updateDesk() {
+  const current=values(), ghosts=[c.witness.tick,c.witness.heading,c.witness.burn*100];
+  dials.forEach(({input,label,mark,rail,output},i)=>{
+    label.textContent=[probe?'Time rate':'Departure','Heading','Burn · Δv'][i];
+    const lo=i===1 ? -180 : 0;
+    const hi=[probe ? rates.length-1 : HZ*10,180,Math.floor(remaining*100+1e-8)][i];
+    input.min=lo; input.max=hi; input.value=current[i];
+    const pct=v=>100*(v-lo)/(hi-lo||1)+'%';
+    mark.hidden=!!probe||!guided()||level===2 && i===1;
+    mark.style.left=pct(ghosts[i]);
+    rail.style.background='linear-gradient(to right,#cf9450 '+pct(current[i])+',#24454a 0)';
+    const formatted=(v)=>[probe ? rates[v] ? rates[v]+'×' : 'Held' : (v/HZ).toFixed(2)+'s',v+'°',(v/100).toFixed(2)][i];
+    output.textContent=formatted(current[i])+(!mark.hidden ? ' › '+formatted(ghosts[i]) : '');
+  });
+  $('timing').textContent=probe?'Q E Rate · P Hold':'Q E Departure · Held';
+  $('fire').textContent=!probe?'Launch ↗':aim.burn?'Correct ↗':rate?'Hold Ⅱ':'Resume ▷';
+  const p=forecast.p;
+  $('prediction').classList.toggle('bad',p.result!=='Delivered');
+  $('outcome').textContent=p.result==='Time expired'?'Misses port':p.result;
+  $('detail').textContent=p.relative ? 'Closing '+p.relative.toFixed(2)+' / '+c.limit.toFixed(2) :
+    p.mail<c.mail.length ? 'Misses letter '+(p.mail+1)+' by '+(forecast.miss-c.reach).toFixed(1) :
+    'Port shortfall '+max(0,forecast.miss-c.dock).toFixed(1);
+  $('budget').textContent='Spend '+aim.burn.toFixed(2)+' / '+remaining.toFixed(2)+' Δv';
+  const taken=probe?.mail||0;
+  $('objective').textContent=taken<c.mail.length ?
+    'Collect letter '+(taken+1)+' of '+c.mail.length+' → '+c.port.name : 'Dock at '+c.port.name+' below '+c.limit.toFixed(2);
+  $('score').textContent=score+' pts   ·   '+round(c.basin*100)+'% window';
+  const delta=(c.witness.tick-aim.tick)/HZ;
+  $('coach').textContent=probe ? (aim.burn ? 'Forecast includes your pending correction.' :
+    rate ? 'P holds time. Adjust burn to change course.' : 'Time held. Aim and fire, or press P to coast.') :
+    level===0 && !endless ? p.result==='Delivered' ? 'Course clear. Press Space to launch and watch the intercept.' :
+    'Match the mint marks. Use ↑ to raise burn toward 1.67. Look for “Delivered”.' :
+    guided() ? (delta===0?'On time.':abs(delta).toFixed(2)+'s '+(delta>0?'early.':'late.'))+' Follow the gold dashes to the port.' :
+    'Tune departure, heading and burn until the forecast reads “Delivered”.';
+  updateReadout();
+}
+function updateReadout() {
+  const tick=probe?.tick ?? aim.tick;
+  const text='Forecast · +'+((forecast.p.tick-tick)/HZ).toFixed(1)+'s';
+  if ($('eta').textContent!==text) $('eta').textContent=text;
+}
+
+$('start').onclick=proceed;
+$('other').onclick=()=>mode==='title' ? start(true,Date.now()) : title();
+$('reset').onclick=()=>retry(!probe);
+$('fire').onclick=fire;
+function mute() {
+  muted=!muted;
+  if (master) master.gain.value=muted ? 0 : .36;
+  $('sound').textContent=muted ? 'M Off' : 'M ♪';
+  chime(2);
+}
+$('sound').onclick=mute;
+function help() {
+  $('help').hidden=!$('help').hidden;
+  drag=null;
+}
+$('manual').onclick=help;
+$('back').onclick=help;
+$('quit').onclick=title;
+const shortcuts={q:[0,-1],e:[0,1],arrowleft:[1,-1],arrowright:[1,1],arrowdown:[2,-1],arrowup:[2,1]};
+addEventListener('keydown',e=>{
+  if (e.ctrlKey||e.altKey||e.metaKey) return;
+  unlock();
+  const key=e.key.toLowerCase();
+  if (key==='tab') return;
+  if (key==='enter' && e.target.tagName==='BUTTON') return;
+  e.preventDefault();
+  if (key==='m' && !e.repeat) return mute();
+  if (!onChart()) {
+    if (!e.repeat && (key==='enter'||key===' ')) proceed();
+    return;
+  }
+  if (key==='?' || key==='escape') return help();
+  if (!$('help').hidden) return;
+  if (shortcuts[key]) nudge(...shortcuts[key],e.shiftKey);
+  if (key==='j'||key==='l') yaw+=key==='j'?-.08:.08;
+  if (key==='='||key==='+'||key==='-') zoom=clamp(zoom*(key==='-'?.93:1.07),.7,2.4);
+  if (e.repeat) return;
+  if (key==='c') center();
+  if (key==='p') pause();
+  if (key==='r') retry(!probe);
+  if (key===' ') fire();
+});
+addEventListener('pointerdown',unlock);
+const canvas=$('view');
+canvas.oncontextmenu=e=>e.preventDefault();
+canvas.onwheel=e=>{zoom=clamp(zoom*Math.exp(-e.deltaY*.001),.7,2.4)};
+canvas.onpointerdown=e=>{
+  if (!onChart()) return;
+  canvas.setPointerCapture(e.pointerId);
+  drag={orbit:e.button===2,x:e.clientX,y:e.clientY};
+  if (!drag.orbit) {
+    if (probe) rate=0;
+    aimAt(e);
+  }
+};
+function aimAt(e) {
+  const p=point(), q=unproject(e.clientX,e.clientY,9);
+  const a=atan2(p.y,p.x)+Math.PI/2-atan2(q.y-p.y,q.x-p.x);
+  aim.heading=round(wrap(a/DEG+180)-180);
+  adjust(2,round(distance(p,q)*2.8));
+}
+canvas.onpointermove=e=>{
+  if (!drag) return;
+  if (!drag.orbit) return aimAt(e);
+  yaw-=(e.clientX-drag.x)*.006;
+  tilt=clamp(tilt+(e.clientY-drag.y)*.005,.12,1.22);
+  drag.x=e.clientX; drag.y=e.clientY;
+};
+canvas.onlostpointercapture=()=>drag=null;
+addEventListener('blur',()=>{
+  drag=null;
+  if (mode==='flight' && rate) pause();
+});
+
+
+const sea='#80ffe1', apricot='#ffbd68', paper='#fff2ca';
+function line(points,color,width=1,dash=[],z=0) {
+  ctx.strokeStyle=color; ctx.lineWidth=width; ctx.setLineDash(dash); ctx.beginPath();
+  for (const p of points) {
+    const v=screen(p,z);
+    ctx.lineTo(v.x,v.y);
+  }
+  ctx.stroke(); ctx.setLineDash([]);
+}
+function circle(p,r,color,width=1,dash=[]) {
+  const points=[];
+  for (let i=0;i<=72;i++) points.push({x:p.x+r*cos(i*TAU/72),y:p.y+r*sin(i*TAU/72)});
+  line(points,color,width,dash);
+}
+function label(p,text,color,dy,dx=0) {
+  const q=screen(p);
+  ctx.font='bold '+clamp(round(H*.017),11,16)+'px Consolas, monospace';
+  const w=ctx.measureText(text).width+14;
+  const x=clamp(q.x+dx,w/2+3,W-w/2-3),y=clamp(q.y+dy,12,H*.815);
+  ctx.fillStyle='#061820ed';
+  ctx.fillRect(x-w/2,y-10,w,20);
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillStyle=color;
+  ctx.fillText(text,x,y+.5);
+}
+function overlay(tick) {
+  const p=point(), goal=c.port.pos(tick), end=forecast.p;
+  const good=end.result==='Delivered', ink=good?sea:'#ff9671';
+  const futurePort=c.port.pos(end.tick);
+  const orbit=[];
+  for (let j=0;j<=60;j++) orbit.push(c.port.at(tick+(end.tick-tick)*j/60));
+  line(orbit,'#68fddd91',1.8,[2,6]);
+  circle(goal,c.dock,'#78f3d9bd',1.2);
+  circle(futurePort,c.dock,sea,1.4,[4,5]);
+  if (!probe && guided()) line(c.ribbon,apricot,3,[7,6]);
+  line(trail,'#ffdea4a6',2);
+  const offset=max(0,forecast.path.length-1-Math.ceil((end.tick-tick)/3));
+  const path=[p,...forecast.path.slice(offset)];
+  line(path,'#03101390',5);
+  line(path,ink,2.4);
+  ctx.lineDashOffset=-clock*25;
+  line(path,paper,2,[2,17]);
+  ctx.lineDashOffset=0;
+  const marker=screen(end);
+  ctx.strokeStyle=ink; ctx.lineWidth=2; ctx.beginPath();
+  ctx.arc(marker.x,marker.y,6+sin(clock*4),0,TAU); ctx.stroke();
+  if (aim.burn) {
+    const a=velocity({...p,vx:0,vy:0},aim.heading,aim.burn);
+    const tip={x:p.x+a.vx/.028,y:p.y+a.vy/.028};
+    const q=screen(tip,9);
+    line([p,tip],paper,1.7,[5,3],9);
+    ctx.fillStyle=paper;
+    ctx.beginPath(); ctx.arc(q.x,q.y,4,0,TAU); ctx.fill();
+  }
+  for (let i=probe?.mail||0;i<c.mail.length;i++) {
+    const m=c.mail[i];
+    circle(m,c.reach,apricot,1.25,[3,3]);
+    label(m,'✉ '+(i+1),apricot,-max(27,scale*15));
+  }
+  label(goal,c.port.name.toUpperCase(),sea,scale*12+12);
+  if (!probe) label(p,'ASTER',paper,-scale*14-13);
+  else {
+    const q=screen(p,9);
+    ctx.beginPath(); ctx.arc(q.x,q.y,scale*10+4,0,TAU);
+    ctx.lineWidth=1.4; ctx.strokeStyle=paper; ctx.stroke();
+  }
+  particles=particles.filter(part=>clock-part.start<.85);
+  for (const part of particles) {
+    const t=clock-part.start;
+    const q=screen({x:part.x+t*part.vx,y:part.y+t*part.vy},6);
+    ctx.globalAlpha=1-t/.85; ctx.fillStyle=part.color;
+    ctx.fillRect(q.x,q.y,3,3);
+  }
+  ctx.globalAlpha=1;
+}
+function draw() {
+  const cover=!onChart();
+  const tick=cover ? (clock*HZ*.48+162) : probe?.tick ?? aim.tick;
+  frameCamera(cover,clock);
+  [home,giant,port].forEach((g,i)=>{
+    const body=[c.home,c.giant,c.port][i];
+    const p=body.at(tick);
+    g.position.set(p.x,p.y,0);
+    g.children[0].rotation.y=clock*.14;
+  });
+  gears.forEach((g,i)=>g.rotation.z=clock*(i?.085:-.04));
+  corona.rotation.z=clock*.053;
+  glow.scale.setScalar(146+sin(clock*2)*4);
+  const p=cover ? c.home.at(tick) : point();
+  ship.position.set(p.x,p.y,cover?14:9);
+  ship.rotation.z=cover || !aim.burn ? atan2(p.vy,p.vx) : atan2(p.y,p.x)+Math.PI/2-aim.heading*DEG;
+  flame.visible=mode==='flight'||cover;
+  flame.scale.x=1+.1*sin(clock*30);
+  letters.forEach((g,i)=>{
+    g.visible=!cover && i<c.mail.length && i>=(probe?.mail||0);
+    if (!g.visible) return;
+    const m=c.mail[i];
+    g.position.set(m.x,m.y,3+sin(clock*3+i));
+    g.rotation.set(tilt*.65,0,yaw,'ZXY');
+  });
+  renderer.render(scene,camera);
+  ctx.clearRect(0,0,W,H);
+  if (!cover) overlay(tick);
+}
+function snapshot() {
+  return {mode,level,endless,seed:c.seed,basin:c.basin,grade:c.grade,witness:c.witness,
+    mail:c.mail.length,reach:c.reach,limit:c.limit,dock:c.dock,margin:c.fuel-c.witness.burn,
+    score,aim,probe,rate:rates[rate],remaining,forecast:forecast?.p,zoom,yaw,notes:notes()};
+}
+if (new URLSearchParams(location.search).get('test')==='1') {
+  let seed;
+  window.__THREE_GAME_TEST_HOOKS__={
+    seed(value){seed=value>>>0},
+    setState(state){
+      manualTime=true; clock=0; best=0;
+      if (state==='title') title();
+      else {
+        start(seed!==undefined,seed);
+        if (state==='stress' || (state==='active-play' && seed===undefined)) {
+          level=state==='stress'?6:3; load();
+        }
+        aim={...c.witness};
+        if (state==='fail') aim.burn=0;
+        fire();
+        advance(state==='win'||state==='fail'?80:3);
+      }
+      draw(); return snapshot();
+    },
+    advance(seconds){advance(seconds); draw(); return snapshot()},
+    snapshot
+  };
+  window.__POST_TEST__={
+    route(index,value) {
+      manualTime=true; clock=0; score=0; level=index; endless=value!==undefined;
+      routeSeed=value; load(); draw(); return snapshot();
+    },
+    plan(values){Object.assign(aim,values); plot(); return snapshot()},
+    fire(){fire();return snapshot()},
+    audit() {
+      const body=c.home, start=body.at(0), after=body.at(body.period*HZ);
+      const p={...start,tick:0};
+      const energy=q=>(q.vx*q.vx+q.vy*q.vy)/2-MU/radius(q);
+      const initial=energy(p);
+      const isolated={giant:{pos:()=>({x:1e12,y:0})}};
+      let drift=0;
+      for(let t=0;t<10*body.period*HZ;t++) {
+        integrate(isolated,p);
+        drift=max(drift,abs(energy(p)/initial-1));
+      }
+      return {closure:distance(start,after),drift};
+    }
+  };
+  window.__THREE_GAME_DIAGNOSTICS__={snapshot(){
+    let meshes=0, instancedMeshes=0;
+    const materials=new Set();
+    scene.traverse(obj=>{
+      if (obj.isMesh) meshes++;
+      if (obj.isInstancedMesh) instancedMeshes++;
+      if (obj.material) materials.add(obj.material);
+    });
+    const {calls,triangles}=renderer.info.render;
+    const {geometries,textures}=renderer.info.memory;
+    return {renderer:{calls,triangles,geometries,textures},
+      scene:{meshes,materials:materials.size,instancedMeshes},settings:{dpr,shadows:false,postPasses:0}};
+  }};
+}
+addEventListener('resize',resize);
+resize(); fitTracks(c); cover(true);
+let last=performance.now();
+function frame(now) {
+  const dt=min(.12,(now-last)/1000);
+  last=now;
+  if (!manualTime) advance(dt);
+  playMusic();
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
