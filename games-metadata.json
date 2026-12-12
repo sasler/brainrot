@@ -6716,6 +6716,19 @@
               ]
             }
           ]
+        },
+        {
+          "model": "OpenAI GPT 6.3 Astra",
+          "modelId": "gpt-6-3-astra",
+          "date": "2026-12-12",
+          "linesOfCode": 1110,
+          "path": "/games/perihelion/gpt-6-3-astra/index.html",
+          "features": [
+            "sound",
+            "music",
+            "3d",
+            "particles"
+          ]
         }
       ]
     }
