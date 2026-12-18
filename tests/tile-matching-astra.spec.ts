@@ -13,14 +13,23 @@ type Tray = {
   legal: [number, number] | null;
   shuffles: number;
   chain: number;
+  fusion: string;
+  aiming: boolean;
+  effects: number;
+  code: string;
+  ice: number[];
+  sauce: boolean[];
+  stars: number[];
 };
 
-type Fixture = Pick<Tray, "board"> & Partial<Pick<Tray, "moves" | "needs">>;
+type Fixture = Pick<Tray, "board"> & Partial<Pick<Tray, "moves" | "needs" | "specials">>;
 
 declare global {
   interface Window {
     sushi: {
       state(): Tray;
+      start(level: number, seed?: number): void;
+      step(a: number, b?: number): void;
       load(fixture: Fixture): void;
       point(index: number): { x: number; y: number };
     };
@@ -75,6 +84,11 @@ test.describe("Sushi Tide", {
   });
 
   test("opens a playable tray, pauses and offers a working hint", async ({ page }) => {
+    const drawingState = () => page.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+      const ctx = canvas.getContext("2d")!;
+      return { opacity: ctx.globalAlpha, matrix: Array.from(ctx.getTransform().toFloat32Array()) };
+    });
+    const initialDrawing = await drawingState();
     const opening = await state(page);
     expect(opening.mode).toBe("play");
     expect(opening.board).toHaveLength(64);
@@ -85,9 +99,12 @@ test.describe("Sushi Tide", {
     await page.keyboard.press("h");
     const { hint } = await state(page);
     expect(hint).not.toBeNull();
+    expect(hint!.every((i) => opening.specials[i])).toBe(true);
     const after = await drag(page, ...hint!);
     expect(after.moves).toBe(opening.moves - 1);
-    expect(after.score).toBeGreaterThan(0);
+    expect(after.score).toBeGreaterThanOrEqual(390);
+    // Fading callouts must not leak opacity or shake into the next frame.
+    expect(await drawingState()).toEqual(initialDrawing);
     expect(after.legal).not.toBeNull();
   });
 
@@ -141,23 +158,134 @@ test.describe("Sushi Tide", {
     expect(after.legal).not.toBeNull();
   });
 
-  test("the last move can finish a shift or the entire service", async ({ page }) => {
-    for (let level = 1; level <= 3; level++) {
-      const current = await state(page);
-      expect(current.level).toBe(level);
-      expect(current.needs.filter(Boolean)).toHaveLength(level + 1);
-      await prepare(page, { board: setupLine(3), needs: [3, 0, 0, 0, 0, 0], moves: 1 });
-      expect((await drag(page, 10, 2)).mode).toBe(level === 3 ? "win" : "clear");
-      await page.keyboard.press("Enter");
-      await settle(page);
-    }
-    expect((await state(page)).level).toBe(1);
+  test("a last-move win awards stars and opens the next stop", async ({ page }) => {
+    await prepare(page, { board: setupLine(3), needs: [3, 0, 0, 0, 0, 0], moves: 1 });
+    const after = await drag(page, 10, 2);
+    expect(after.mode).toBe("clear");
+    expect(after.stars[0]).toBeGreaterThan(0);
+    await expect.poll(async () => (await state(page)).effects).toBe(0);
+    await page.keyboard.press("Enter");
+    expect((await settle(page)).level).toBe(2);
   });
 
-  test("unfilled orders end the run and retry resets the score", async ({ page }) => {
+  test("failed orders and keyboard restart both retry the current stop", async ({ page }) => {
+    await page.evaluate(() => window.sushi.start(7));
     await prepare(page, { board: setupLine(3), needs: [6, 6, 0, 0, 0, 0], moves: 1 });
     expect((await drag(page, 10, 2)).mode).toBe("over");
     await page.keyboard.press("Enter");
-    expect(await settle(page)).toMatchObject({ mode: "play", level: 1, score: 0 });
+    const fresh = await settle(page);
+    expect(fresh).toMatchObject({ mode: "play", level: 7, score: 0 });
+    await drag(page, ...fresh.legal!);
+    await page.keyboard.press("p");
+    await page.keyboard.press("r");
+    expect(await settle(page)).toMatchObject({ mode: "play", level: 7, score: 0, moves: fresh.moves });
+  });
+
+  test("all 36 stops open with playable layouts and distinct objectives", async ({ page }) => {
+    const stops = await page.evaluate(() => Array.from({ length: 36 }, (_, index) => {
+      window.sushi.start(index + 1, 20261218);
+      const { level, board, legal, needs, ice, sauce } = window.sushi.state();
+      return { level, legal, needs, ice, sauce, board };
+    }));
+    for (const [index, stop] of stops.entries()) {
+      expect(stop.level).toBe(index + 1);
+      expect(stop.legal, "Dead opening at stop " + stop.level).not.toBeNull();
+      expect(stop.needs.some(Boolean)).toBe(true);
+    }
+    expect(stops[1].ice.some(Boolean)).toBe(true);
+    expect(stops[3].board).toContain(7);
+    expect(stops[6].sauce.some(Boolean)).toBe(true);
+    const shapes = new Set(stops.map(({ board }) => board.map((n) => n < 0 ? "#" : ".").join("")));
+    expect(shapes.size).toBeGreaterThanOrEqual(6);
+  });
+
+  test("adjacent powers fuse without a normal match", async ({ page }) => {
+    const outcomes = await page.evaluate((board) => {
+      const pairs = [["row", "col"], ["row", "bomb"], ["bomb", "bomb"], ["wild", "col"], ["wild", "wild"]];
+      return pairs.map(([first, second]) => {
+        window.sushi.start(1, 91);
+        const specials = Array(64).fill("");
+        specials[27] = first;
+        specials[28] = second;
+        window.sushi.load({ board, specials, needs: [99, 0, 0, 0, 0, 0], moves: 12 });
+        window.sushi.step(27, 28);
+        const { moves, score, busy, legal, fusion } = window.sushi.state();
+        return { moves, score, busy, legal, fusion };
+      });
+    }, deadTray());
+    for (const result of outcomes) {
+      expect(result.moves).toBe(11);
+      expect(result.score).toBeGreaterThanOrEqual(150);
+      expect(result.legal).not.toBeNull();
+      expect(result.busy).toBe(false);
+    }
+    expect(new Set(outcomes.map((o) => o.fusion)).size).toBe(outcomes.length);
+    expect(outcomes[4].score).toBeGreaterThanOrEqual(640);
+  });
+
+  test("the final board can be won by playing through all four objectives", async ({ page }) => {
+    // A replay of Royal Omakase. Single numbers aim a charged cut, pairs swap neighbors.
+    const result = await page.evaluate(() => {
+      const game = window.sushi;
+      game.start(36, 4463);
+      const opening = game.state();
+      const turns = [
+        [35, 43], [42, 43], [53, 61], [28, 36], [63], [27, 28], [52, 60],
+        [33, 34], [19, 27], [12, 13], [27, 28], [1], [9, 10], [48], [33, 41], [54], [29, 30],
+      ];
+      for (const [a, b] of turns) game.step(a, b);
+      return { opening, final: game.state() };
+    });
+    expect(result.opening.needs.filter(Boolean)).toHaveLength(4);
+    expect(result.final.needs.every((n) => n === 0)).toBe(true);
+    expect(result.final.mode).toBe("win");
+    expect(result.final.stars[35]).toBeGreaterThan(0);
+  });
+
+  test("the tray exposes the selection and ticket to assistive technology", async ({ page }) => {
+    const grid = page.getByRole("grid", { name: "Sushi tray" });
+    await expect(grid.getByRole("gridcell")).toHaveCount(64);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Space");
+    await expect(grid.getByRole("gridcell", { selected: true })).toHaveAccessibleName(/row 1 column 2/i);
+    await expect(page.getByRole("status")).toContainText(/salmon/i);
+  });
+
+  test("a route code restores an earned stop without browser storage", async ({ page }) => {
+    const code = await page.evaluate(() => {
+      const game = window.sushi;
+      game.start(1, 364);
+      game.step(27, 28);
+      game.step(25);
+      game.step(10, 18);
+      return game.state().code;
+    });
+    // Match the site's opaque iframe, which cannot read the standalone game's save.
+    await page.setContent('<iframe title="Game" sandbox="allow-scripts allow-pointer-lock" src="/games/tile-matching/gpt-6-3-astra/index.html?test=1"></iframe>');
+    const game = page.frameLocator("iframe");
+    const canvas = game.locator("canvas");
+    await expect(canvas).toBeVisible();
+    await canvas.click({ position: { x: 10, y: 10 } });
+    await page.keyboard.press("l");
+    await page.keyboard.press("c");
+    const input = game.getByRole("textbox", { name: /route code/i });
+    await input.fill(code);
+    await input.press("Enter");
+    await expect(input).toBeHidden();
+    const restored = await canvas.evaluate(() => window.sushi.state());
+    expect(restored.stars[0]).toBe(3);
+    expect(restored.code).toBe(code);
+  });
+
+  test("a charged chef cut spends charge instead of a move", async ({ page }) => {
+    const before = await state(page);
+    await page.keyboard.press("f");
+    expect((await state(page)).aiming).toBe(true);
+    const point = await page.evaluate(() => window.sushi.point(27));
+    await page.mouse.click(point.x, point.y);
+    const after = await settle(page);
+    expect(after.aiming).toBe(false);
+    expect(after.moves).toBe(before.moves);
+    expect(after.score).toBeGreaterThan(0);
   });
 });

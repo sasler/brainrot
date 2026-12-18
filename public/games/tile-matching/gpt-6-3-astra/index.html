@@ -8,10 +8,25 @@
 * { margin: 0 }
 body { overflow: hidden; background: #64cdd7 }
 canvas { display: block; width: 100vw; height: 100vh; touch-action: none; user-select: none }
+.reader { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); top:0 }
+#resume { position:absolute; left:50%; top:48%; transform:translate(-50%,-50%); width:min(80vw,400px);
+  text-align:center; font:bold min(4vw,25px) monospace; text-transform:uppercase; color:#392239;
+  border:4px solid #392239; padding:10px; border-radius:14px; outline:3px solid #ffbb37 }
 </style>
 </head>
 <body>
-<canvas aria-label="Sushi Tide. Press Enter to open shop. Select sushi with Space, then swap with an arrow key. H for a hint, P for pause, M for sound."></canvas>
+<canvas aria-hidden="true"></canvas>
+<section class="reader">
+  <h1>Sushi Tide</h1>
+  <p>Enter to play. L opens the route from the title, pause or results. M toggles sound.
+    Navigate with arrows. Press Space to select, then an arrow to swap.
+    Match three or more sushi in a line. Four makes a slice, T or L a burst, five a rainbow.
+    Swap powers together to combine them. H gives a hint.
+    F aims a free crosscut when full, then Space fires. P pauses, R restarts while paused.</p>
+  <p role="status" aria-atomic="true"></p>
+  <div role="grid" aria-label="Sushi tray" tabindex="0"></div>
+</section>
+<input id="resume" aria-label="Route code, Enter to restore, Escape to cancel" maxlength="18" hidden>
 <script>
 'use strict';
 const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d');
@@ -65,7 +80,8 @@ function chord(notes) {
 }
 function music() {
   if (mode!=='play' || time<nextBeat || !audio) return;
-  nextBeat = time + .225;
+  nextBeat = time + (chain>1 && phase?.name!=='swap' && phase?.name? .155 : .225);
+  if (charge===maxCharge && beat%2) note(93,.065,.016,0,'triangle',-9);
   if (beat%4===0) note([48,55,45,52,41,48,43,50][beat/4%8],.58,.034);
   const tune = [72,0,76,79,0,76,0,74,72,0,69,0,0,0,67,69,
                 72,0,74,72,0,69,0,67,0,0,62,64,67,0,0,0];
@@ -88,7 +104,7 @@ function runs() {
       for (let a=0,b;a<8;a=b) {
         b=a+1;
         const t=board[start+a*step];
-        while (b<8 && t.power!=='wild' && board[start+b*step].type===t.type) b++;
+        while (b<8 && t.type>=0 && t.type<6 && board[start+b*step].type===t.type) b++;
         if (b-a>=3) found.push(Array.from({length:b-a},(_,j)=>start+(a+j)*step));
       }
     }
@@ -98,95 +114,246 @@ function runs() {
 function wild(a,b) {
   return board[a].power==='wild' || board[b].power==='wild';
 }
-function legal() {
-  for (let a=0;a<N;a++) for (let b of [a+1,a+8]) {
-    if (b>=N || !near(a,b)) continue;
-    if (wild(a,b)) return [a,b];
-    swap(a,b);
-    const valid = runs().length;
-    swap(a,b);
-    if (valid) return [a,b];
-  }
-  return null;
+// Each district has a six-stop route. Masks use one byte per row (set bits are gaps).
+const districts=[
+  ['Sunrise Pier','#4cbadc','#fff2c1','#2fb2c5','#163854'],
+  ['Plum Gardens','#cd72aa','#ffdbb0','#9758a0','#722553'],
+  ['Frost Harbor','#488aca','#dcffff','#26729f','#12486e'],
+  ['Firefly Inlet','#20204f','#259796','#116377','#183048'],
+  ['Ember Isles','#c34155','#ffbd5d','#ba4555','#722739'],
+  ['Moon Palace','#281554','#9074cc','#453785','#35174f']
+];
+const gaps=[
+  '0000000000000000','8100000000000081','c3810000000081c3','0018180000181800',
+  '8100240000240081','1818000000001818','000081c3c3810000','0018004242001800',
+  '8100001818000081','0000242424240000','c381810000000000','00000000008181c3',
+  '0000421818420000','8181002424008181','1800810000810018','0000184242180000',
+  '8100004242000081','0081420000428100','00003c00003c0000','8100182424180081'
+];
+// Name, moves, mask, orders by sushi number, ice pattern, parcel columns, soy seeds.
+const route=[
+  ['Grand Opening',15,0,{0:14,1:12}],
+  ['Snow Cones',17,1,{5:10},'heart'],
+  ['Sea Glass',18,2,{2:12,4:12},'belt'],
+  ['Special Delivery',17,10,{3:10},'','35'],
+  ['Cold Storage',20,3,{0:14},'sides','16'],
+  ['The First Feast',20,4,{2:15,1:14},'cross','34'],
+  ['Soy Spill',17,0,{4:15},'','',[27,36,28,35]],
+  ['Cherry Picnic',18,5,{0:13,3:15},'','',[24,31,32,39]],
+  ['Butterfly',19,6,{5:14},'heart','25',[11,12]],
+  ['Twin Pools',21,7,{1:16},'sides','',[16,23,40,47]],
+  ['Tea Ceremony',21,8,{2:17,3:15},'belt','16'],
+  ['Orchard Banquet',22,9,{4:18},'cross','0347',[27,36,35,28]],
+  ['Double Frost',20,1,{5:16},'thick'],
+  ['Glacier Run',21,10,{3:18},'steps','2345'],
+  ['Ice Floes',22,15,{2:15,1:14},'thick','',[0,7,56,63]],
+  ['Frozen Falls',23,11,{4:18},'rim','1256'],
+  ['Bluefin',21,12,{5:23,0:15},'steps','',[26,37,29,34]],
+  ['Polar Platter',24,13,{3:20},'frost','16',[18,45]],
+  ['Night Ferry',21,14,{0:16,1:15},'','1256',[16,23]],
+  ['Ghost Lights',20,17,{4:17,5:17},'thick','34'],
+  ['Mangrove',23,16,{2:19},'steps','16',[19,20,43,44]],
+  ['After Hours',23,18,{1:18,3:20},'sides','07'],
+  ['Starlight',22,19,{5:20},'rim','25',[2,5,58,61]],
+  ['Midnight Market',24,2,{0:21},'frost','2345',[27,28,35,36]],
+  ['Hot Springs',22,3,{0:21,4:18},'belt','',[8,15,48,55]],
+  ['Fire Dance',22,6,{1:20},'steps','2345',[1,6]],
+  ['Lava Tubes',23,9,{4:18,2:20},'thick','0167'],
+  ['Sparks',23,4,{5:22},'rim','34',[16,23,40,47]],
+  ['Red Tide',22,7,{0:21,1:21},'','012567',[0,7,56,63]],
+  ['Volcano Roll',25,8,{4:22},'frost','1256',[17,22,41,46]],
+  ['Crescent',23,11,{3:24,2:18},'steps','0347'],
+  ['Eclipse',24,12,{4:21,5:21},'thick','',[0,7,56,63,26,37]],
+  ['Milky Way',23,14,{1:24},'rim','1256',[26,29,34,37]],
+  ['Lunar Gate',25,18,{3:22},'frost','0167',[27,28,35,36]],
+  ['Starfall',24,19,{5:22,0:20},'steps','2345'],
+  ['Royal Omakase',26,0,{0:26},'frost','01234567',[0,7,56,63,27,28,35,36]]
+];
+const cells=Array.from({length:64},(_,i)=>i);
+const names=['salmon','egg','cucumber','rice','octopus','fish','ice layers','parcels','soy'];
+const maxCharge=24, stars=Array(route.length).fill(0);
+let ice=[], sauce=[], lanes=[], charge, aiming, effects=[], shake=0, finale=false, rating=0;
+let fusion='';
+let mapLevel=1, returnMode='title', saved=false;
+const district=l=>districts[Math.floor((l-1)/6)];
+const unlocked=()=>Math.min(route.length,stars.filter(Boolean).length+1);
+const alphabet='ABCDEFGHJKLMNPQR';
+function code() {
+  let s='';
+  for (let i=0;i<stars.length;i+=2) s+=alphabet[stars[i]*4+stars[i+1]];
+  return s.replace(/A+$/,'') || 'A';
 }
+function restore(s) {
+  if (!s || s.length>18 || [...s].some(c=>!alphabet.includes(c))) return false;
+  const values=[...s].flatMap(c=>[alphabet.indexOf(c)>>2,alphabet.indexOf(c)%4]);
+  if (values.some((n,i)=>n && i && !values[i-1])) return false;
+  values.forEach((v,i)=>stars[i]=Math.max(v,stars[i]));
+  return true;
+}
+function save() {
+  try { localStorage.setItem('sushi-tide-36',code()); saved=true } catch { saved=false }
+}
+try { restore(localStorage.getItem('sushi-tide-36')) } catch { /* opaque iframe */ }
+function terrain(pattern,x,y) {
+  const u=Math.min(x,7-x), v=Math.min(y,7-y);
+  return Number(({
+    heart:u+v>=5, belt:v===3, sides:u===0, cross:u===3 || v===3,
+    thick:u>=2 && v>=2?2:0, steps:u===v?2:0, rim:!u || !v,
+    frost:(x+y)%2===0?(!u || !v?2:1):0
+  })[pattern] || 0);
+}
+const active=i=>board[i]?.type>=0;
+const edible=i=>active(i) && board[i].type!==7;
+const neighbors=i=>[i-8,i-1,i+1,i+8].filter(j=>active(j) && near(i,j));
+function special(a,b) {
+  return wild(a,b) || (board[a].power && board[b].power);
+}
+function options(first=false) {
+  const result=[];
+  for (let a=0;a<N;a++) for (const b of [a+1,a+8]) {
+    if (!active(a) || !active(b) || !near(a,b)) continue;
+    if ((board[a].type===7 || board[b].type===7) && wild(a,b)) continue;
+    swap(a,b);
+    const matches=runs();
+    if (special(a,b) || matches.length) {
+      if (first) { swap(a,b); return [a,b] }
+      let value=board[a].power && board[b].power?80:wild(a,b)?25:0;
+      for (const line of matches) {
+        if (line.length>3) value+=8;
+        for (const i of line) {
+          value+=1+Number(!!needs[board[i].type])+6*Number(!!ice[i])+10*Number(sauce[i]);
+          if (board[i].power) value+=12;
+          if (lanes[i%8].some(j=>j<i && board[j].type===7)) value+=3;
+        }
+      }
+      result.push({a,b,value});
+    }
+    swap(a,b);
+  }
+  return first?null:result.sort((a,b)=>b.value-a.value).map(({a,b})=>[a,b]);
+}
+function legal() { return options(true) }
 function deal() {
+  const slots=cells.filter(edible);
   do {
-    board = [];
-    for (let i=0;i<N;i++) {
+    for (const i of slots) {
       let n;
       do n=integer(6);
       while ((i%8>=2 && board[i-1].type===n && board[i-2].type===n) ||
              (i>=16 && board[i-8].type===n && board[i-16].type===n));
-      board.push(tile(n));
+      board[i]=tile(n);
     }
   } while (!legal());
 }
 function start(l=1) {
   level=l;
-  if (level===1) { score=0; shuffles=0; served=0 }
-  moves=[0,17,16,15][level];
-  needs=Array(6).fill(0);
-  order=[];
-  while (order.length<level+1) {
-    const n=integer(6);
-    if (!needs[n]) { order.push(n); needs[n]=[0,6,8,9][level] }
-  }
+  fusion='';
+  const [,budget,mask,orders,pattern,cargo='',soy=[]]=route[l-1];
+  moves=budget;
+  score=shuffles=served=rating=0;
+  board=cells.map(i=>tile(parseInt(gaps[mask].slice((i>>3)*2,(i>>3)*2+2),16)&(1<<(i%8))?-1:0));
+  lanes=Array.from({length:8},(_,x)=>cells.filter(i=>i%8===x && active(i)));
+  for (const x of cargo) board[lanes[x][0]]=tile(7);
+  ice=cells.map(i=>active(i)?terrain(pattern,i%8,i>>3):0);
+  sauce=cells.map(i=>active(i) && soy.includes(i));
+  needs=names.map((_,i)=>orders[i] || 0);
+  needs[6]=ice.reduce((a,b)=>a+b);
+  needs[7]=cargo.length;
+  needs[8]=sauce.filter(Boolean).length;
+  order=needs.flatMap((n,i)=>n?[i]:[]);
   mode='play';
   deal();
-  phase=null;
+  if (l===1) { board[27].power='bomb'; board[28].power='row' }
+  if (l===7) board[27]=tile(6,'wild');
+  charge=l===1?maxCharge:8;
+  aiming=finale=false;
+  down=phase=null;
   caption='';
   selected=-1;
-  cursor=chain=0;
+  cursor=board.findIndex(t=>t.type>=0);
+  chain=0;
   keyboard=false;
-  trails=[];
-  sparks=[];
+  clearFX();
   resetHint();
+  if (l===1) hint=[27,28];
   chord([60,67,72,76]);
 }
+function clearFX() { effects=[]; trails=[]; sparks=[]; shake=until=0 }
 function resetHint() { hint=null; idle=time }
 function banner(s,duration=1) { caption=s; until=time+duration }
 function stage(name,duration,finish,data={}) {
   phase={name,start:time,duration,finish,...data};
 }
+function fx(kind,i,data={},duration=.54) {
+  effects.push({kind,i,start:time,duration,...data});
+}
+function finishLevel() {
+  finale=false;
+  best=Math.max(score,best);
+  mode=level===route.length?'win':'clear';
+  stars[level-1]=Math.max(stars[level-1],rating);
+  save();
+  chord([67,72,76,79,84,88,91]);
+  for (const x of [266,834]) burst(x,295,54);
+}
+function encore() {
+  if (!moves) return finishLevel();
+  const choices=cells.filter(edible);
+  const i=choices[integer(choices.length)];
+  const count=Math.min(moves,Math.ceil(moves/8));
+  moves-=count;
+  score+=100*count;
+  fx(moves%2?'row':'col',i);
+  fx('points',i,{text:'+'+100*count});
+  burst(X(i),Y(i),20);
+  note(72+(beat++%8)*2,.36,.065,0,'triangle',5);
+  stage('finale',.115,encore);
+}
 function settle() {
   resetHint();
-  if (needs.every(n=>n===0) || !moves) {
-    const done=needs.every(n=>n===0);
-    score+=moves*100;
-    best=Math.max(score,best);
-    mode=done ? level===3?'win':'clear' : 'over';
-    chord(done?[67,72,76,79,84]:[67,64,60,55]);
+  if (needs.every(n=>n===0)) {
+    finale=true;
+    rating=1+Number(moves>=2)+Number(moves>=Math.ceil(route[level-1][1]*.3));
+    banner('Encore!',1.5);
+    chord([67,72,79,84]);
+    stage('finale',.38,encore);
+  } else if (!moves) {
+    mode='over';
+    chord([67,64,60,55]);
   } else if (!legal()) {
     shuffles++;
     banner('Fresh tray!',1.25);
     chord([55,60,64,67]);
     stage('shuffle',.45,()=>{
+      const slots=cells.filter(edible);
       for (let n=0;n<100;n++) {
-        for (let i=N-1;i>0;i--) swap(i,integer(i+1));
+        for (let i=slots.length-1;i>0;i--) swap(slots[i],slots[integer(i+1)]);
         if (!runs().length && legal()) return;
       }
       const powers=board.filter(t=>t.power);
       deal();
       for (const t of powers) {
-        const to=board.findIndex(v=>v.type===t.type && !v.power);
-        if (to>=0) board[to]=t;
+        const to=slots.find(i=>board[i].type===t.type && !board[i].power) ??
+          slots.find(i=>!board[i].power);
+        if (to!==undefined) board[to]=tile(t.power==='wild'?6:board[to].type,t.power);
       }
       if (!legal()) settle();
     });
   }
 }
 function attempt(a,b) {
-  if (phase || mode!=='play' || !near(a,b)) return;
+  if (phase || mode!=='play' || !near(a,b) || !active(a) || !active(b)) return;
+  if ((board[a].type===7 || board[b].type===7) && wild(a,b)) return;
   selected=-1;
   cursor=b;
   resetHint();
   note(61,.13,.06,0,'triangle',9);
-  stage('swap',.16,()=>{
+  stage('swap',.145,()=>{
     swap(a,b);
     const matches=runs();
-    if (!matches.length && !wild(a,b)) {
+    if (!matches.length && !special(a,b)) {
       note(53,.2,.08,0,'triangle',-9);
-      stage('swap',.19,()=>{ swap(a,b); resetHint() },{a,b});
+      stage('swap',.17,()=>{ swap(a,b); resetHint() },{a,b});
       return;
     }
     moves--;
@@ -194,83 +361,159 @@ function attempt(a,b) {
     resolve(matches,[b,a]);
   },{a,b});
 }
-function resolve(matches,pair=[]) {
+function aim() {
+  if (phase || mode!=='play') return;
+  if (charge<maxCharge) return banner('Clear '+(maxCharge-charge)+' more');
+  aiming=!aiming;
+  selected=-1;
+  resetHint();
+  chord(aiming?[72,79,84]:[72,67]);
+}
+function cut(i) {
+  if (!aiming || !active(i) || phase) return;
+  charge=chain=0;
+  cursor=i;
+  aiming=false;
+  resolve([],[],i);
+}
+function resolve(matches,pair=[],target=-1) {
   chain++;
-  const clear=new Set(matches.flat()), gifts=new Map();
-  if (pair.length && wild(...pair)) {
-    const other=pair.find(i=>board[i].power!=='wild');
-    board.forEach((t,i)=>{
-      if (other===undefined || t.type===board[other].type || pair.includes(i)) clear.add(i);
+  const clear=new Set(matches.flat()), gifts=new Map(), skip=new Set();
+  const hit=i=>{ if (active(i)) clear.add(i) };
+  function stripe(i,direction) {
+    fx(direction,i);
+    cells.forEach(j=>{ if (direction==='row'?(i>>3)===(j>>3):i%8===j%8) hit(j) });
+  }
+  function cross(i,width=0) {
+    for (let k=-width;k<=width;k++) {
+      if (i+k*8>=0 && i+k*8<N) stripe(i+k*8,'row');
+      if (i%8+k>=0 && i%8+k<8) stripe(i+k,'col');
+    }
+  }
+  function blast(i,radius) {
+    fx('blast',i,{radius},.65);
+    cells.forEach(j=>{
+      if (Math.abs(i%8-j%8)<=radius && Math.abs((i>>3)-(j>>3))<=radius) hit(j);
     });
+  }
+  function rainbow(i,type,power='') {
+    board.forEach((t,j)=>{
+      if (!active(j) || (type!==undefined && type!==t.type)) return;
+      if (power && !t.power && edible(j)) t.power=power==='bomb'?power:integer(2)?'row':'col';
+      hit(j);
+      if (i!==j) fx('bolt',i,{to:j},.42);
+    });
+  }
+  let title='';
+  if (target>=0) {
+    title='Chef’s cut!';
+    cross(target);
+  } else if (pair.length && special(...pair)) {
+    pair.forEach(i=>{ hit(i); skip.add(i) });
+    const [a,b]=pair;
+    if (wild(a,b)) {
+      const o=pair.find(i=>board[i].power!=='wild');
+      rainbow(o===a?b:a,board[o]?.type,board[o]?.power);
+      title=o===undefined?'Tsunami!':board[o].power?'Aurora!':'Rainbow!';
+    } else {
+      const bombs=pair.filter(i=>board[i].power==='bomb').length;
+      if (bombs===2) { blast(a,3); title='Supernova!' }
+      else { cross(a,bombs); title=bombs?'Typhoon!':'Crosscut!' }
+    }
   } else {
     for (const line of matches) {
-      const cross=line.find(i=>matches.some(m=>m!==line && m.includes(i)));
-      if (line.length<4 && cross===undefined) continue;
-      const at=cross ?? pair.find(i=>line.includes(i)) ?? line[Math.floor(line.length/2)];
-      const power=line.length>=5?'wild':cross!==undefined?'bomb':line[1]-line[0]===1?'row':'col';
+      const crossAt=line.find(i=>matches.some(m=>m!==line && m.includes(i)));
+      if (line.length<4 && crossAt===undefined) continue;
+      const at=crossAt ?? pair.find(i=>line.includes(i)) ?? line[Math.floor(line.length/2)];
+      const power=line.length>=5?'wild':crossAt!==undefined?'bomb':line[1]-line[0]===1?'row':'col';
       if (gifts.get(at)!=='wild') gifts.set(at,power);
     }
   }
-  // Set traversal also visits each newly triggered special exactly once.
-  let exploded=false;
+  if (chain===1) fusion=title;
+  // Iterating a Set visits chained powers once, including newly converted pieces.
   for (const i of clear) {
     const p=board[i].power;
-    if (!p || (p==='wild' && pair.includes(i))) continue;
-    exploded=true;
-    const target=integer(6);
-    board.forEach((t,j)=>{
-      const dx=Math.abs(i%8-j%8), dy=Math.abs((i>>3)-(j>>3));
-      if ((p==='row' && !dy) || (p==='col' && !dx) ||
-          (p==='bomb' && dx<=1 && dy<=1) || (p==='wild' && t.type===target)) clear.add(j);
-    });
+    if (!p || skip.has(i)) continue;
+    if (p==='bomb') blast(i,1);
+    else if (p==='wild') rainbow(i,integer(6));
+    else stripe(i,p);
+    title ||= p==='bomb'?'Burst!':p==='wild'?'Rainbow!':'Slice!';
   }
   const points=clear.size*10*chain;
   score+=points;
   happy=time+.85;
   const pitch=67+Math.min(chain,7)*3;
   chord([pitch,pitch+4,pitch+7]);
-  if (exploded || gifts.size) note(46,.34,.11,0,'triangle',18);
-  if (chain>1 || clear.size>3) banner(chain>1?'×'+chain+'   +'+points:
-    gifts.size?({wild:'Rainbow!',row:'Slice!',col:'Slice!',bomb:'Burst!'})[gifts.values().next().value]:'+'+points,.85);
-  stage('pop',.24,()=>{
-    const offsets=[];
+  const big=!!title || chain>=3;
+  if (big) {
+    shake=time+.29;
+    note(59,.35,.15,0,'triangle',-32);
+    note(76,.25,.06,.04,'sawtooth',-22);
+  }
+  if (gifts.size) title ||= ({wild:'Rainbow!',row:'Slice!',col:'Slice!',bomb:'Burst!'})[gifts.values().next().value];
+  if (chain>1 || title) {
+    const text=chain>1?['','','Double!','Triple!','Sublime!'][chain] || 'Unreal!':title;
+    fx('call',clear.values().next().value,{text:chain>1?text+' ×'+chain:text},.65);
+  }
+  fx('points',clear.values().next().value,{text:'+'+points});
+  stage('pop',big?.32:.19,()=>{
+    let cleaned=false;
     for (const i of clear) {
+      if (ice[i]) { ice[i]--; needs[6]--; fx('ice',i) }
+      if (sauce[i]) { sauce[i]=false; needs[8]--; cleaned=true; fx('soy',i) }
+      if (!edible(i)) continue;
       const t=board[i].type;
-      if (needs[t]>0) {
+      if (t<6 && needs[t]>0) {
         needs[t]--;
         trails.push({t,x:X(i),y:Y(i),start:time});
         if (!needs[t]) { served++; chord([79,84,88]) }
+      }
+      if (target<0 && charge<maxCharge && ++charge===maxCharge) {
+        chord([74,79,86]); banner('Cut ready!');
       }
       burst(X(i),Y(i),6);
       const power=gifts.get(i);
       board[i]=power?tile(power==='wild'?6:t,power):null;
     }
-    let depth=0;
-    for (let x=0;x<8;x++) {
-      let dest=x+56;
-      for (let i=dest;i>=0;i-=8) {
-        if (board[i]) {
-          board[dest]=board[i];
-          offsets[dest]=(dest-i)/8;
-          dest-=8;
-        }
-      }
-      const count=(dest-x)/8+1;
-      depth=Math.max(depth,count);
-      while (dest>=0) {
-        board[dest]=tile();
-        offsets[dest]=count;
-        dest-=8;
+    if (!cleaned && needs[8] && pair.length) {
+      const frontier=cells.filter(i=>sauce[i]).flatMap(i=>neighbors(i).filter(j=>!sauce[j]));
+      if (frontier.length) {
+        const j=frontier[integer(frontier.length)];
+        sauce[j]=true; needs[8]++; fx('soy',j); banner('Soy spreads!');
       }
     }
-    stage('drop',.24+.055*depth,()=>{
-      note(50,.09,.04,0,'triangle',-5);
-      const next=runs();
-      if (next.length) resolve(next);
-      else settle();
-    },{offsets});
+    drop();
   },{clear,points});
 }
+function drop() {
+  const offsets=[];
+  let depth=0;
+  for (const lane of lanes) {
+    const kept=lane.filter(i=>board[i]);
+    const end=lane.at(-1);
+    while (kept.length && board[kept.at(-1)].type===7) {
+      const from=kept.pop();
+      needs[7]--;
+      trails.push({t:7,x:X(from),y:Y(end),start:time});
+      burst(X(end),Y(end),20);
+      chord([72,76,84]);
+    }
+    const incoming=lane.length-kept.length;
+    for (let k=lane.length-1;k>=0;k--) {
+      const to=lane[k], from=kept.pop();
+      board[to]=from===undefined?tile():board[from];
+      offsets[to]=from===undefined?(to-lane[0])/8+incoming-k:(to-from)/8;
+      depth=Math.max(depth,offsets[to]);
+    }
+  }
+  stage('drop',.205+.035*depth,()=>{
+    note(50,.09,.04,0,'triangle',-5);
+    const next=runs();
+    if (next.length) resolve(next);
+    else settle();
+  },{offsets});
+}
+
 function burst(x,y,n) {
   for (let i=0;i<n;i++) {
     const a=PI*2*i/n, speed=70+Math.random()*160;
@@ -300,8 +543,11 @@ function rect(x,y,w,h,r,c,edge,width) {
   ctx.roundRect(x,y,w,h,r);
   paint(c,edge,width);
 }
+// Reuse the fixed ink contours across all tiles, trails and frames.
+const contours=new Map();
 function path(d,c,edge,width) {
-  const shape=new Path2D(d);
+  if (!contours.has(d)) contours.set(d,new Path2D(d));
+  const shape=contours.get(d);
   if (c) { ctx.fillStyle=c; ctx.fill(shape) }
   if (edge) { ctx.strokeStyle=edge; ctx.lineWidth=width; ctx.stroke(shape) }
 }
@@ -381,6 +627,12 @@ function drawSushi(type,x,y,s=1,a=0,power='') {
     oval(-11,4,4,2,'#ff9383');
     path('M-25 3 q3 5 6 0',null,ink,2);
     path('M0 4 Q11 9 3 12 Q-3 10 0 4','#3396dc',ink,1.7);
+  } else if (type===7) {
+    rect(-24,-21,48,42,6,'#ed4d3d',ink,4);
+    rect(-27,-22,54,13,4,'#ff8150',ink,3);
+    rect(-6,-21,12,42,1,gold,ink,2);
+    path('M0 -19 Q-32 -21 -16 -32 Q-7 -36 0 -19 Q10 -37 18 -30 Q30 -20 0 -19',gold,ink,3);
+    path('M-8 -3 H8 V5 H15 L0 19 L-15 5 H-8Z',cream,ink,2);
   } else {
     for (let j=0;j<6;j++) {
       local(0,0,1,j*PI/3+time);
@@ -450,21 +702,48 @@ function lantern(x,y,s) {
 }
 function scene() {
   const sky=ctx.createLinearGradient(0,40,0,360);
-  sky.addColorStop(0,'#4cbadc');
-  sky.addColorStop(1,'#fff2c1');
+  const area=district(mode==='map'||mode==='code'?mapLevel:level || 1);
+  const zone=districts.indexOf(area);
+  sky.addColorStop(0,area[1]);
+  sky.addColorStop(1,area[2]);
   const edge=mid-halfWidth,w=halfWidth*2;
   rect(edge,360-halfHeight,w,halfHeight,0,sky);
-  oval(300,238,93,93,'#fff9cb');
+  oval(mode==='title'?300:74,238,79,79,zone===4?'#ff8140':'#fff9cb');
+  ctx.save();
+  if (zone>=3) ctx.globalAlpha=.22;
   for (let j=-Math.ceil(w/680);j<=Math.ceil(w/680);j++) {
     local(550+j*340+sin(time*.08+j)*35,185+sin(11*j)*60,1+.2*sin(j*4));
     path('M-124 0 Q-128 -11 -87 -12 Q-78 -33 -52 -27 C-47 -78 32 -84 32 -36 Q61 -44 71 -16 Q143 -14 122 0Z','#fffbed');
     rect(45,10,124,5,3,'#fffbed');
     ctx.restore();
   }
+  ctx.restore();
   path('M-300 365 L-50 308 L72 330 L210 291 L390 176 L465 229 L720 329 L931 271 L1129 344 L1430 290 V370Z','#659dba');
   path('M276 249 L390 176 L465 229 L517 250 L447 235 L456 256 L394 224 L371 248 L363 230 L317 255 L323 239Z','#fffbec');
   path('M-300 367 Q-6 218 175 325 Q262 301 367 366 M730 366 Q918 240 1015 303 Q1208 217 1420 365','#358d88');
-  rect(edge,355,w,210,0,'#2fb2c5');
+  if (zone) {
+    rect(edge,163,w,196,0,area[1]+'55');
+    for (const x of [51,1072]) {
+      local(x,352,.85);
+      if (zone===1) {
+        path('M-18 0 Q16 -89 -53 -148 L-14 -135 L0 -101 L38 -152 L20 -79 L2 0Z',ink);
+        for (let k=0;k<16;k++) oval(55*sin(k*15),-147+29*sin(k*7),34,26,k%2?'#ff9bb5':'#ffd2df');
+      } else if (zone===2 || zone===4) {
+        path('M-130 0 L-29 -148 H18 L133 0Z',area[4]);
+        path('M-70 -79 L-29 -148 H18 L65 -88 L12 -100 L-14 -56 L-18 -106Z',zone===2?cream:'#ff6137');
+      } else {
+        for (let k=0;k<zone-1;k++) {
+          const y=-k*33;
+          rect(-26,y-40,52,45,2,'#ac4349',ink,3);
+          rect(-13,y-25,26,17,1,gold);
+          path('M-58 -44 Q-17 -41 0 -77 Q17 -41 58 -44 Q50 -21 -58 -44',area[4],ink,3);
+          ctx.translate(0,-33);
+        }
+      }
+      ctx.restore();
+    }
+  }
+  rect(edge,355,w,210,0,area[3]);
   for (let j=0;j<110;j++) {
     const x=edge+(j*197)%w+15*sin(j+time);
     rect(x,357+(j*31)%171,12+j%47,2+j%3,2,j%4?'#aaf4ea88':'#fff7dd');
@@ -500,7 +779,7 @@ function scene() {
   for (let j=-Math.ceil(halfWidth/136);j<=Math.ceil(halfWidth/136);j++) {
     const x=mid+j*136;
     local(x,-12,1,.022*sin(time*2+j));
-    rect(-66,-20,132,108,9,'#163854',ink,3);
+    rect(-66,-20,132,108,9,area[4],ink,3);
     rect(-63,74,126,3,0,'#69c2ba');
     for (let a=-1;a<=1;a++) for (let r=5;r<=20;r+=5) {
       ctx.beginPath();
@@ -508,6 +787,11 @@ function scene() {
       paint(null,'#4b8599',2);
     }
     ctx.restore();
+  }
+  if (zone) for (let k=0;k<54;k++) {
+    const x=edge+(k*181+time*16)%w, y=105+(k*31+time*(zone<=2?39:-20)%340+340)%340;
+    if (zone<=2) oval(x+sin(time+k)*14,y,6,3,zone===1?'#ffbacc':'#ffffff');
+    else glint(x,y,5+3*sin(time*4+k),zone===4?'#ffad38':'#fff1a7');
   }
   lantern(46,45,.96);
   if (mode==='title') lantern(1054,45,.96);
@@ -556,9 +840,94 @@ function titleScreen() {
   logo(550,138,.96);
   rect(242,532,616,51,25,ink);
   label('Swap neighbors to match 3 and fill the chef’s orders.',550,557,22,cream);
-  button(550,625,326,62,'Open shop    ↵',()=>start(),true);
+  button(468,625,288,62,unlocked()>1?'Continue  '+unlocked():'Open shop   ▶',advance,true);
+  button(703,625,157,53,'Route   L',openMap);
   label('Drag or click a pair    •    Arrows + Space    •    Enter to start',550,689,18,ink,cream,5);
 }
+function star(x,y,r,filled) {
+  local(x,y,r/22);
+  path('M0 -23 L7 -8 L23 -6 L12 6 L14 22 L0 14 L-14 22 L-12 6 L-23 -6 L-7 -8Z',
+    filled?gold:'#c9ae98',ink,2.7);
+  if (filled) path('M-13 -2 L-4 -4 L0 -13',null,cream,3);
+  ctx.restore();
+}
+const input=document.querySelector('#resume');
+let error='';
+function openMap() {
+  if (mode==='play' || mode==='code' || mode==='map') return;
+  buttons=[];
+  returnMode=mode;
+  mapLevel=level || unlocked();
+  if (mode==='clear') mapLevel=level+1;
+  mode='map';
+  note(76);
+}
+function browse(i) {
+  mapLevel=Math.max(1,Math.min(route.length,i));
+  note(67+mapLevel%6);
+}
+function leaveMap() {
+  if (mode==='code') { input.hidden=true; mode='map' }
+  else mode=returnMode;
+}
+function enterCode() {
+  mode='code';
+  error=input.value='';
+  input.hidden=false;
+  input.focus();
+}
+function redeem() {
+  if (!restore(input.value.trim().toUpperCase())) { error='Check the letters and try again'; return }
+  save();
+  mapLevel=unlocked();
+  chord([67,72,76,79]);
+  leaveMap();
+}
+function mapView() {
+  const page=Math.floor((mapLevel-1)/6);
+  rect(255,87,590,115,24,ink);
+  label('DISTRICT  '+(page+1)+' / 6     •     '+stars.reduce((a,b)=>a+b)+' / 108  ★',550,115,18,gold);
+  label(district(mapLevel)[0],550,161,42,cream);
+  if (page) button(193,144,74,50,'◀',()=>browse(mapLevel-6));
+  if (page<5) button(907,144,74,50,'▶',()=>browse(mapLevel+6));
+  const ports=[0,1,2,3,4,5].map(k=>[155+k*158,346+67*sin(k*1.65)]);
+  ctx.setLineDash([9,14]);
+  ctx.beginPath();
+  ports.forEach(([x,y])=>ctx.lineTo(x,y));
+  paint(null,ink,10);
+  paint(null,cream,5);
+  ctx.setLineDash([]);
+  ports.forEach(([x,y],k)=>{
+    const l=page*6+k+1, current=mapLevel===l, locked=l>unlocked();
+    oval(x,y+21,77,39,'#377b87',ink,4);
+    oval(x,y+7,77,39,locked?'#8fabb9':'#ffd778',ink,4);
+    const hit=p=>p && Math.hypot(p.x-x,p.y-y)<67;
+    buttons.push({hit,action:()=>current && !locked?start(l):browse(l)});
+    oval(x,y-22,48,46,current?red:locked?'#667582':cream,ink,5);
+    if (current || hit(hover)) oval(x,y-22,54+sin(time*6)*2,52+sin(time*6)*2,null,gold,5);
+    label(l,x,y-22,35,current || locked?'white':ink);
+    for (let j=-1;j<=1;j++) star(x+j*29,y+27-Math.abs(j)*6,14,stars[l-1]>j+1);
+    if (locked) label('LOCKED',x,y+62,14,cream,ink);
+  });
+  const locked=mapLevel>unlocked();
+  label(mapLevel+'   '+route[mapLevel-1][0],550,521,33,ink,cream,6);
+  button(550,582,320,58,locked?'Go to '+unlocked():'Play level    ▶',advance,true);
+  button(241,582,180,44,'Back   Esc',leaveMap);
+  button(859,582,180,44,'Enter code   C',enterCode);
+  rect(150,632,800,72,20,ink);
+  label((saved?'Saved  •  ':'Write down to resume  •  ')+'Route code   '+code(),550,654,21,gold);
+  label('← →   Choose level      •      ↑ ↓   District      •      Enter   Play',550,684,16,cream);
+  if (mode==='code') {
+    buttons=[];
+    rect(mid-halfWidth,360-halfHeight,halfWidth*2,halfHeight*2,0,'#151430b8');
+    rect(254,202,592,316,28,cream,ink,5);
+    label('Restore your route',550,254,36);
+    label(error || 'Your best stars are always kept.',550,295,18,error?red:teal);
+    button(435,448,158,45,'Cancel   Esc',leaveMap);
+    button(655,448,222,52,'Restore',redeem,true);
+  }
+}
+
 function boardView() {
   const size=cell*8;
   rect(bx-19,by-19,size+38,size+44,27,'#974535',ink,5);
@@ -571,17 +940,39 @@ function boardView() {
   ctx.clip();
   const t=phase?Math.min(1,(time-phase.start)/phase.duration):0;
   const over=hover && indexAt(hover);
+  const aimAt=keyboard || !active(over)?cursor:over;
   for (let i=0;i<N;i++) {
+    if (!active(i)) {
+      rect(X(i)-38,Y(i)-38,76,76,0,district(level)[4]);
+      for (let k=-1;k<=1;k++) {
+        ctx.beginPath();
+        ctx.arc(X(i),Y(i)+9,16+6*k,PI,2*PI);
+        paint(null,'#ffffff2a',3);
+      }
+      continue;
+    }
     const light=((i>>3)+i)%2;
     const c=board[i].power?'#ffda79':i===selected?'#fff793':
       over===i && !phase?'#ffffee':light?'#f8d3a0':'#ffebc4';
     rect(X(i)-38,Y(i)-38,76,76,0,c);
-    if (board[i].power) rect(X(i)-35,Y(i)-35,70,70,10,null,'#e55225',4);
+    if (ice[i]) {
+      rect(X(i)-37,Y(i)-37,74,74,7,ice[i]===2?'#3689df':'#8de6ff','#176383',3);
+      rect(X(i)-32,Y(i)-32,64,64,6,null,'#ddffff',4);
+    }
+    if (sauce[i]) rect(X(i)-36,Y(i)-36,72,72,17,'#752f33','#411930',3);
+    if (aiming && (i%8===aimAt%8 || (i>>3)===(aimAt>>3))) {
+      rect(X(i)-38,Y(i)-38,76,76,0,'#ff9944a1',red,2);
+    }
+    if (board[i].power) {
+      rect(X(i)-35,Y(i)-35,70,70,10,null,'#e55225',4);
+      glint(X(i)+27*sin(time*4),Y(i)+27*Math.cos(time*4),10,cream);
+    }
     if (i===selected || (keyboard && cursor===i) || hint?.includes(i)) {
       rect(X(i)-35,Y(i)-35,70,70,10,null,i===selected?red:teal,5);
     }
   }
   for (let i=0;i<N;i++) {
+    if (!active(i)) continue;
     const val=board[i];
     let x=X(i), y=Y(i), s=1.07, a=0;
     switch (phase?.name) {
@@ -601,12 +992,9 @@ function boardView() {
         }
         break;
       case 'pop':
-        if (phase.clear.has(i)) {
+        if (phase.clear.has(i) && edible(i)) {
           s*=1+sin(t*PI)*.22-t**4;
           glint(x,y,36*sin(t*PI),red);
-          if (i===phase.clear.values().next().value) {
-            label('+'+phase.points,x,y-24*t,21,ink,cream,5);
-          }
         }
         break;
       case 'shuffle':
@@ -620,6 +1008,18 @@ function boardView() {
     }
     drawSushi(val.type,x,y,s,a,val.power);
   }
+  for (const i of cells) {
+    if (ice[i]) {
+      crystal(X(i)-25,Y(i)-25,.56);
+      if (ice[i]===2) crystal(X(i)+25,Y(i)-25,.56);
+    }
+    if (sauce[i]) soyDrop(X(i)+25,Y(i)+22,.62);
+    if (needs[7] && i===lanes[i%8].at(-1) && lanes[i%8].some(j=>board[j].type===7)) {
+      local(X(i),Y(i)+29);
+      path('M-16 -7 L0 0 L16 -7 L16 0 L0 9 L-16 0Z',gold,ink,2);
+      ctx.restore();
+    }
+  }
   if (hint) {
     const [u,v]=hint;
     local((X(u)+X(v))/2,(Y(u)+Y(v))/2,1.05+sin(time*7)*.09,u+8===v?PI/2:0);
@@ -628,39 +1028,133 @@ function boardView() {
   }
   ctx.restore();
 }
+function crystal(x,y,s=1) {
+  local(x,y,s);
+  path('M0 -21 L19 -10 V10 L0 21 L-19 10 V-10Z','#4cbef6',ink,3);
+  for (let j=0;j<3;j++) {
+    path('M-14 0 H14',null,'white',4);
+    ctx.rotate(PI/3);
+  }
+  ctx.restore();
+}
+function soyDrop(x,y,s=1) {
+  local(x,y,s);
+  path('M0 -23 C-4 -14 -21 0 -16 11 C-11 25 11 25 16 11 C21 0 4 -14 0 -23','#712934',cream,4);
+  oval(-6,4,4,7,'#eb875c');
+  ctx.restore();
+}
 const ticketX=910;
 function slot(n) {
-  return [ticketX+(n%2-.5)*122,order.length===2?365:336+(n>>1)*62];
+  return [ticketX+(n%2-.5)*122,order.length===2?327:300+(n>>1)*55];
+}
+function tip() {
+  if (aiming) return 'Pick a tile to cut its row and column for free   •   F cancels';
+  if (finale) return 'Encore!   +100 for each spare move';
+  if (level===1 && moves===15 && !phase && board[27].power && board[28].power)
+    return 'Swap the two glowing specials for a giant blast!';
+  if (needs[8]) return 'Hit brown soy or it spreads!   •   Aim your cut through spills';
+  if (needs[7]) return 'Drop gifts to the bottom   •   Cut down a gift’s column';
+  if (needs[6]) return 'Match on blue ice to break it   •   Two flakes, two hits';
+  if (charge===maxCharge) return 'Free cut ready!   Press F, then pick a tile';
+  return 'Swap neighbors to match 3   •   Match 4 for a slice, 5 for a rainbow';
 }
 function hud() {
   const x=ticketX;
-  rect(x-135,207,270,331,13,'#9b5036',ink,4);
-  rect(x-135,199,270,331,13,cream,ink,4);
-  chef(x,166,1.35);
-  rect(x-116,221,232,42,6,teal);
-  label('SHIFT  '+level+' / 3',x,243,22,'white');
-  label('C O L L E C T',x,287,16,'#86452d');
+  rect(x-135,188,270,363,13,'#9b5036',ink,4);
+  rect(x-135,181,270,362,13,cream,ink,4);
+  chef(x,139,1.15);
+  rect(x-124,192,248,46,8,district(level)[4]);
+  label(level+'   '+route[level-1][0],x,216,21,'white');
+  label('T O   G O',x,259,15,'#86452d');
   for (let j=0;j<order.length;j++) {
     const [u,v]=slot(j), type=order[j];
-    drawSushi(type,u-21,v,.94);
-    label(needs[type] || '✓',u+25,v,29,needs[type]?ink:teal);
+    if (type===6) crystal(u-21,v);
+    else if (type===8) soyDrop(u-21,v);
+    else drawSushi(type,u-21,v,.89);
+    label(needs[type] || '✓',u+25,v,28,needs[type]?ink:teal);
   }
-  for (let i=-11;i<=11;i++) rect(x+i*10-3,436,6,2,1,'#c38763');
-  label('MOVES',x-66,458,15,'#87472d');
-  label('SCORE',x+55,458,15,'#87472d');
-  label(moves,x-66,493,38,moves<=4?red:ink);
-  label(score.toLocaleString('en-US'),x+55,493,29);
-  button(x-68,571,125,43,'Hint   H',showHint);
-  button(x+68,571,125,43,'Pause   P',pause);
-  button(x,630,262,42,muted?'Sound off   M':'Sound on   M',sound);
-  label('Arrows + Space   •   Drag or click a pair',431,704,16,ink,cream,4);
+  for (let i=-11;i<=11;i++) rect(x+i*10-3,386,6,2,1,'#c38763');
+  label('MOVES',x-66,406,15,'#87472d');
+  label('SCORE',x+55,406,15,'#87472d');
+  label(moves,x-66,439,38,moves<=4?red:ink);
+  label(score.toLocaleString('en-US'),x+55,439,29);
+  rect(x-110,467,220,10,5,ink);
+  if (charge) rect(x-108,469,216*charge/maxCharge,6,3,gold);
+  const ready=charge===maxCharge;
+  button(x,506,237,42,aiming?'Cancel   F':ready?'Chef’s cut   F':'Chef’s cut    '+charge+' / 24',aim,ready);
+  if (ready) glint(x-92,499,9+4*sin(6*time),cream);
+  button(x-68,581,125,43,'Hint   H',showHint);
+  button(x+68,581,125,43,'Pause   P',pause);
+  button(x,636,262,42,muted?'Sound off   M':'Sound on   M',sound);
+  label(tip(),431,704,18,ink,cream,4);
+  label('Drag or click   •   Arrows + Space',x,691,15,ink,cream,4);
   if (time<until) {
-    local(x,282,Math.min(1,(until-time)*8),-.06);
+    local(x,259,Math.min(1,(until-time)*8),-.06);
     rect(-119,-23,238,46,16,red,ink,3);
     label(caption,0,0,25,'white');
     ctx.restore();
   }
 }
+function drawEffects() {
+  for (const f of effects) {
+    const t=(time-f.start)/f.duration;
+    const x=X(f.i), y=Y(f.i), ease=1-(1-t)**3;
+    ctx.save();
+    ctx.globalAlpha=Math.min(1,(1-t)*3);
+    if (f.kind==='row' || f.kind==='col') {
+      ctx.translate(x,y);
+      if (f.kind==='col') ctx.rotate(PI/2);
+      for (const dir of [-1,1]) {
+        ctx.save();
+        ctx.scale(dir,1);
+        const length=Math.min(650*ease,f.kind==='col'?(dir===1?by+608-y:y-by):(dir===1?bx+608-x:x-bx));
+        for (const [h,color] of [[34,'#ee243888'],[18,'#ff9212'],[8,'#ffffbe']]) {
+          const r=h*(1-t);
+          ctx.beginPath();
+          ctx.moveTo(0,-r*.25);
+          ctx.lineTo(length*.86,-r);
+          ctx.lineTo(length+14,0);
+          ctx.lineTo(length*.86,r);
+          ctx.lineTo(0,r*.25);
+          paint(color);
+        }
+        glint(length,0,34*(1-t),cream);
+        ctx.restore();
+      }
+    } else if (f.kind==='bolt') {
+      ctx.beginPath();
+      ctx.moveTo(x,y);
+      for (let j=1;j<=9;j++) {
+        const d=Math.min(1,t*3)*j/9;
+        ctx.lineTo(x+(X(f.to)-x)*d+sin(j*3+f.to+t*41)*13,y+(Y(f.to)-y)*d+sin(j*17+t*31)*11);
+      }
+      paint(null,'#7d43ef',11);
+      paint(null,'#73f8ff',6);
+      paint(null,'white',3);
+    } else if (f.kind==='blast') {
+      const r=(f.radius+.7)*cell*ease;
+      oval(x,y,r,r,'#ff853955',red,22*(1-t));
+      oval(x,y,r,r,null,cream,13*(1-t));
+      for (let j=0;j<16;j++) glint(x+Math.cos(j*PI/8)*r,y+sin(j*PI/8)*r,24*(1-t),gold);
+    } else if (f.kind==='ice' || f.kind==='soy') {
+      for (let j=0;j<8;j++) {
+        local(x+60*ease*sin(j*PI/4),y+60*ease*Math.cos(j*PI/4)+t*t*52,1-t,j+t*9);
+        path('M0 -14 L9 8 L-8 3Z',f.kind==='ice'?'#86efff':'#a03721',cream,2);
+        ctx.restore();
+      }
+    } else if (f.kind==='points') {
+      label(f.text,x,y-33*ease,25,ink,cream,6);
+    } else if (f.kind==='call') {
+      local(430,y<340?475-44*t:303-44*t,Math.min(1,t*7)+.16*sin(t*PI),-.1);
+      label(f.text,0,6,60,ink,ink,16);
+      label(f.text,0,0,60,gold,ink,16);
+      label(f.text,0,0,60,gold,cream,5);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+}
+
 function drawParticles() {
   for (const f of trails) {
     const [u,v]=slot(order.indexOf(f.t));
@@ -680,24 +1174,30 @@ function overlay() {
   chef(mid,121,1.05);
   label({pause:'Shop paused',over:'Out of moves',clear:'Order served!',win:'Perfect service!'}[mode],mid,225,47,teal);
   if (paused) {
-    label('Click a pair, drag, or press Space then an arrow.',mid,284,19);
-    label('Match 4 for a slice. Match a T or L for a burst.',mid,324,19);
-    label('Swap a rainbow from 5 to clear one color.',mid,364,19);
-    label('Each cascade raises the score multiplier.',mid,404,19);
-    label('Fill the ticket for 100 points per spare move.',mid,444,19);
+    label('Drag a pair or press Space then an arrow.',mid,277,19);
+    label('Match 4 for a slice, T or L for a burst, 5 for a rainbow.',mid,307,18);
+    label('Swap powers together. A rainbow copies its partner!',mid,337,18);
+    label('Clear 24 sushi to earn a free row + column cut (F).',mid,367,18);
+    label('Crack ice, hit soy before it spreads, drop gifts.',mid,397,18);
+    label('Save 2 moves for ★★ or '+Math.ceil(route[level-1][1]*.3)+' for ★★★',mid,444,20,teal);
   } else {
-    label('SHIFT '+level+' / 3     •     '+served+' ITEMS SERVED',mid,287,20);
-    label(score.toLocaleString('en-US'),mid,360,68,ink);
-    label('Best this session   '+best.toLocaleString('en-US'),mid,430,23,teal);
+    label(district(level)[0]+'   •   '+level+' / 36',mid,276,19);
+    if (mode!=='over') {
+      for (let j=0;j<3;j++) star(mid+(j-1)*82,336+(j===1?-8:0),34,j<rating);
+    } else label('Try combining two powers!',mid,337,24,teal);
+    label(score.toLocaleString('en-US'),mid,403,54,ink);
+    label('Route code   '+code(),mid,455,19,teal);
   }
-  button(mid,516,328,62,{pause:'Resume',over:'Try again',clear:'Next shift',win:'Play again'}[mode]+'    ↵',advance,true);
-  if (paused) button(mid,586,180,36,'Restart game',()=>start());
-  else label('Press Enter to continue',mid,587,17);
+  button(mid,516,328,62,{pause:'Resume',over:'Try again',clear:'Next stop',win:'View route'}[mode]+'    ▶',advance,true);
+  button(mid-112,586,180,36,'Restart   R',()=>start(level));
+  button(mid+112,586,180,36,'Route   L',openMap);
 }
+
 function showHint() {
   if (mode!=='play' || phase) return;
   selected=-1;
-  hint=legal();
+  aiming=false;
+  hint=options()[0];
   keyboard=false;
   chord([76,79]);
 }
@@ -711,9 +1211,14 @@ function pause() {
 }
 function advance() {
   if (mode==='pause') pause();
-  else if (mode!=='play') start(mode==='clear'?level+1:1);
+  else if (mode==='win') openMap();
+  else if (mode==='code') redeem();
+  else if (mode==='map') start(Math.min(mapLevel,unlocked()));
+  else if (mode!=='play') start(mode==='clear'?level+1:mode==='over'?level:unlocked());
 }
 function choose(i) {
+  if (!active(i)) return;
+  if (aiming) return cut(i);
   if (selected>=0 && near(selected,i)) attempt(selected,i);
   else {
     cursor=i;
@@ -738,7 +1243,7 @@ canvas.onpointerdown=e=>{
   if (mode!=='play' || phase) return;
   keyboard=false;
   const i=indexAt(hover);
-  if (i>=0) {
+  if (active(i)) {
     canvas.setPointerCapture(e.pointerId);
     down={i,...hover};
     resetHint();
@@ -753,6 +1258,7 @@ canvas.onpointerup=e=>{
   down=null;
   if (phase || mode!=='play') return;
   const p=pointer(e), dx=p.x-x,dy=p.y-y;
+  if (aiming) return cut(i);
   if (Math.max(Math.abs(dx),Math.abs(dy))<18) choose(i);
   else {
     const j=i+(Math.abs(dx)>Math.abs(dy)?Math.sign(dx):Math.sign(dy)*8);
@@ -762,11 +1268,25 @@ canvas.onpointerup=e=>{
 window.addEventListener('keydown',e=>{
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   const k=e.key.toLowerCase(), d={arrowleft:-1,arrowright:1,arrowup:-8,arrowdown:8}[k];
-  if (!d && ![' ','enter','m','h','p','escape'].includes(k)) return;
+  if (mode==='code' && !['enter','escape'].includes(k)) return;
+  if (!d && ![' ','enter','m','h','p','escape','l','r','f','c'].includes(k)) return;
   e.preventDefault();
   if (e.repeat && !d) return;
   wake();
   if (k==='m') return sound();
+  if (mode==='map' || mode==='code') {
+    if (k==='escape' || k==='l') leaveMap();
+    else if (d) browse(mapLevel+(Math.abs(d)===8?Math.sign(d)*6:d));
+    else if (k==='c') enterCode();
+    else if (k===' ' || k==='enter') advance();
+    return;
+  }
+  if (k==='l') return openMap();
+  if (k==='r') {
+    if (level && mode!=='play') start(level);
+    return;
+  }
+  if (k==='escape' && aiming && mode==='play') return aim();
   if (k==='p' || k==='escape') return pause();
   if (mode!=='play') {
     if (k===' ' || k==='enter') advance();
@@ -775,17 +1295,74 @@ window.addEventListener('keydown',e=>{
   if (phase || down) return;
   if (k==='h') return showHint();
   keyboard=true;
+  if (k==='f') return aim();
   if (d) {
-    const j=cursor+d;
-    if (j>=0 && j<N && near(cursor,j)) {
-      if (selected>=0) attempt(selected,j);
-      else { cursor=j; resetHint(); note(68,.07,.022) }
+    let j=cursor+d;
+    while (j>=0 && j<N && near(j-d,j) && !active(j)) j+=d;
+    if (active(j) && near(j-d,j)) {
+      if (selected>=0 && near(selected,j)) attempt(selected,j);
+      else { selected=-1; cursor=j; resetHint(); note(68,.07,.022) }
     }
-  } else choose(cursor);
+  } else if (k===' ' || k==='enter') choose(cursor);
 });
+const grid=document.querySelector('[role=grid]'), statusLine=document.querySelector('[role=status]');
+const readable=cells.map(i=>{
+  if (i%8===0) {
+    const row=document.createElement('div');
+    row.setAttribute('role','row');
+    grid.append(row);
+  }
+  const cell=document.createElement('div');
+  cell.setAttribute('role','gridcell');
+  cell.id='sushi-'+i;
+  grid.lastChild.append(cell);
+  return cell;
+});
+function describe(i) {
+  const tile=board[i];
+  return 'Row '+((i>>3)+1)+' column '+(i%8+1)+', '+
+    (!active(i)?'gap':tile.power==='wild'?'rainbow':names[tile.type]+(tile.power?' '+tile.power:''))
+    +(ice[i]?', '+ice[i]+' ice':'')+(sauce[i]?', soy':'');
+}
+let lastRead='';
+function accessible() {
+  const playing=mode==='play';
+  if (grid.hidden===playing) grid.hidden=!playing;
+  if (phase && playing) {
+    if (grid.getAttribute('aria-busy')!=='true') grid.setAttribute('aria-busy','true');
+    return;
+  }
+  let text;
+  if (mode==='title') text='Sushi Tide. Enter to open shop. L for route.';
+  else if (mode==='map') text='Route. Arrows to browse. Enter to play. C to restore code. Escape to go back. '+
+    mapLevel+' '+route[mapLevel-1][0]+(mapLevel>unlocked()?' locked':', '+stars[mapLevel-1]+' stars')+'. Code '+code();
+  else if (mode==='code') text=error || 'Enter route code';
+  else {
+    const objectives=order.map(i=>names[i]+' '+needs[i]).join(', ');
+    text=({play:'Playing',pause:'Paused. Enter resumes, R restarts, L opens route',clear:'Order served! Enter for next stop',over:'Out of moves. Enter to retry',win:'All orders served! Enter for route'})[mode]+
+      '. Level '+level+'. '+moves+' moves. '+score+' points. '+objectives+'. ';
+    if (playing) {
+      text+=describe(cursor)+(selected>=0?', selected':'')+'. Cut '+charge+' of 24. '+tip();
+      if (hint) text+='. Hint. Swap '+describe(hint[0])+' with '+describe(hint[1]);
+    } else text+=rating+' stars. Route code '+code();
+  }
+  if (text===lastRead && grid.getAttribute('aria-busy')!=='true') return;
+  lastRead=text;
+  if (playing) {
+    readable.forEach((cell,i)=>{
+      cell.textContent=describe(i);
+      cell.setAttribute('aria-selected',String(selected===i));
+    });
+    grid.setAttribute('aria-activedescendant',readable[cursor].id);
+    grid.setAttribute('aria-busy','false');
+  }
+  statusLine.textContent=text;
+}
+
 let previous=performance.now();
 function frame(now) {
-  if (mode!=='pause') time+=Math.min(.06,(now-previous)/1000);
+  const browsing=mode==='map' || mode==='code';
+  if (mode!=='pause' && !(browsing && returnMode==='pause')) time+=Math.min(.06,(now-previous)/1000);
   previous=now;
   buttons=[];
   if (mode==='play') {
@@ -794,31 +1371,53 @@ function frame(now) {
       phase=null;
       finish();
     }
-    if (!phase && !hint && !down && selected<0 && time-idle>5) hint=legal();
-    trails=trails.filter(f=>time-f.start<.44);
-    sparks=sparks.filter(p=>time-p.start<.5);
+    if (!phase && !hint && !down && !aiming && selected<0 && time-idle>5) hint=options()[0];
     music();
   }
+  trails=trails.filter(f=>time-f.start<.44);
+  sparks=sparks.filter(p=>time-p.start<.5);
+  effects=effects.filter(f=>time-f.start<f.duration);
+  accessible();
   scene();
   if (mode==='title') {
     titleScreen();
     button(988,659,164,42,muted?'Sound off   M':'Sound on   M',sound);
-  } else {
+  } else if (mode==='map' || mode==='code') mapView();
+  else {
+    ctx.save();
+    if (shake>time) ctx.translate(23*(shake-time)*sin(98*time),17*(shake-time)*sin(121*time));
     boardView();
+    drawEffects();
+    ctx.restore();
     hud();
     drawParticles();
     if (mode!=='play') { buttons=[]; overlay() }
   }
   canvas.style.cursor=buttons.some(b=>b.hit(hover)) ||
-    (mode==='play' && hover && indexAt(hover)>=0)?'pointer':'default';
+    (mode==='play' && hover && active(indexAt(hover)))?'pointer':'default';
   requestAnimationFrame(frame);
 }
 if (test) {
   window.sushi={
+    options:()=>options(),
+    start(l=1,s) { if (s!==undefined) seed=s || 1; start(l) },
+    step(a,b) {
+      if (b===undefined) { if (!aiming) aim(); cut(a) }
+      else attempt(a,b);
+      for (let n=0;phase && n<300;n++) {
+        const {finish,duration}=phase;
+        phase=null;
+        time+=duration;
+        finish();
+      }
+      clearFX();
+      return this.state();
+    },
     state:()=>({
       mode,busy:!!phase,board:board.map(t=>t.type),specials:board.map(t=>t.power),
       level,moves,score,needs:needs?.slice(),hint,legal:!phase && board.length?legal():null,
-      cursor,selected,chain,shuffles,muted
+      cursor,selected,chain,shuffles,muted,charge,aiming,ice:ice.slice(),sauce:sauce.slice(),
+      stars:stars.slice(),code:code(),fusion,rating,effects:effects.length+sparks.length+trails.length
     }),
     load(fixture) {
       if (phase || mode!=='play') throw Error('Fixture requires idle play');
@@ -826,10 +1425,15 @@ if (test) {
       if (fixture.board || fixture.specials) board=(fixture.board || board.map(t=>t.type))
         .map((n,i)=>tile(fixture.specials?.[i]==='wild'?6:n,fixture.specials?.[i]));
       moves=fixture.moves ?? moves;
+      charge=fixture.charge ?? charge;
       if (fixture.needs) {
+        ice.fill(0); sauce.fill(false);
         needs=fixture.needs.slice();
         order=needs.flatMap((n,i)=>n?[i]:[]);
       }
+      if (fixture.ice) ice=fixture.ice.slice();
+      if (fixture.sauce) sauce=fixture.sauce.slice();
+      lanes=Array.from({length:8},(_,x)=>cells.filter(i=>i%8===x && active(i)));
       seed=937;
       trails=[];
       sparks=[];
