@@ -150,7 +150,7 @@ const route=[
   ['Frozen Falls',23,11,{4:18},'rim','1256'],
   ['Bluefin',21,12,{5:23,0:15},'steps','',[26,37,29,34]],
   ['Polar Platter',24,13,{3:20},'frost','16',[18,45]],
-  ['Night Ferry',21,14,{0:16,1:15},'','1256',[16,23]],
+  ['Night Ferry',21,14,{0:16,1:15},'','1256',[17,22]],
   ['Ghost Lights',20,17,{4:17,5:17},'thick','34'],
   ['Mangrove',23,16,{2:19},'steps','16',[19,20,43,44]],
   ['After Hours',23,18,{1:18,3:20},'sides','07'],
@@ -413,6 +413,7 @@ function resolve(matches,pair=[],target=-1) {
     const [a,b]=pair;
     if (wild(a,b)) {
       const o=pair.find(i=>board[i].power!=='wild');
+      if (o!==undefined) skip.delete(o);
       rainbow(o===a?b:a,board[o]?.type,board[o]?.power);
       title=o===undefined?'Tsunami!':board[o].power?'Aurora!':'Rainbow!';
     } else {
@@ -928,6 +929,9 @@ function mapView() {
   }
 }
 
+function aimTarget(over=hover && indexAt(hover)) {
+  return keyboard || !active(over)?cursor:over;
+}
 function boardView() {
   const size=cell*8;
   rect(bx-19,by-19,size+38,size+44,27,'#974535',ink,5);
@@ -940,7 +944,7 @@ function boardView() {
   ctx.clip();
   const t=phase?Math.min(1,(time-phase.start)/phase.duration):0;
   const over=hover && indexAt(hover);
-  const aimAt=keyboard || !active(over)?cursor:over;
+  const aimAt=aimTarget(over);
   for (let i=0;i<N;i++) {
     if (!active(i)) {
       rect(X(i)-38,Y(i)-38,76,76,0,district(level)[4]);
@@ -1202,15 +1206,21 @@ function showHint() {
   chord([76,79]);
 }
 function sound() { muted=!muted; note(76) }
-function pause() {
+let trayWasFocused=false;
+function pause(fromKey=false) {
   if (mode==='play' || mode==='pause') {
+    if (mode==='play') trayWasFocused=document.activeElement===grid;
     mode=mode==='play'?'pause':'play';
+    if (mode==='play' && fromKey && trayWasFocused) {
+      grid.hidden=false;
+      grid.focus({preventScroll:true});
+    }
     down=null;
     note(62);
   }
 }
-function advance() {
-  if (mode==='pause') pause();
+function advance(fromKey=false) {
+  if (mode==='pause') pause(fromKey);
   else if (mode==='win') openMap();
   else if (mode==='code') redeem();
   else if (mode==='map') start(Math.min(mapLevel,unlocked()));
@@ -1249,7 +1259,7 @@ canvas.onpointerdown=e=>{
     resetHint();
   }
 };
-canvas.onpointermove=e=>{ if (e.isPrimary) hover=pointer(e) };
+canvas.onpointermove=e=>{ if (e.isPrimary) { keyboard=false; hover=pointer(e) } };
 canvas.onpointerleave=()=>{ hover=null };
 canvas.onpointercancel=()=>{ down=null };
 canvas.onpointerup=e=>{
@@ -1278,7 +1288,7 @@ window.addEventListener('keydown',e=>{
     if (k==='escape' || k==='l') leaveMap();
     else if (d) browse(mapLevel+(Math.abs(d)===8?Math.sign(d)*6:d));
     else if (k==='c') enterCode();
-    else if (k===' ' || k==='enter') advance();
+    else if (k===' ' || k==='enter') advance(true);
     return;
   }
   if (k==='l') return openMap();
@@ -1287,9 +1297,9 @@ window.addEventListener('keydown',e=>{
     return;
   }
   if (k==='escape' && aiming && mode==='play') return aim();
-  if (k==='p' || k==='escape') return pause();
+  if (k==='p' || k==='escape') return pause(true);
   if (mode!=='play') {
-    if (k===' ' || k==='enter') advance();
+    if (k===' ' || k==='enter') advance(true);
     return;
   }
   if (phase || down) return;
@@ -1354,8 +1364,8 @@ function accessible() {
       cell.setAttribute('aria-selected',String(selected===i));
     });
     grid.setAttribute('aria-activedescendant',readable[cursor].id);
-    grid.setAttribute('aria-busy','false');
   }
+  grid.setAttribute('aria-busy','false');
   statusLine.textContent=text;
 }
 
@@ -1416,7 +1426,7 @@ if (test) {
     state:()=>({
       mode,busy:!!phase,board:board.map(t=>t.type),specials:board.map(t=>t.power),
       level,moves,score,needs:needs?.slice(),hint,legal:!phase && board.length?legal():null,
-      cursor,selected,chain,shuffles,muted,charge,aiming,ice:ice.slice(),sauce:sauce.slice(),
+      cursor,selected,chain,shuffles,muted,charge,aiming,aimAt:aiming?aimTarget():-1,ice:ice.slice(),sauce:sauce.slice(),
       stars:stars.slice(),code:code(),fusion,rating,effects:effects.length+sparks.length+trails.length
     }),
     load(fixture) {

@@ -15,6 +15,8 @@ type Tray = {
   chain: number;
   fusion: string;
   aiming: boolean;
+  aimAt: number;
+  cursor: number;
   effects: number;
   code: string;
   ice: number[];
@@ -163,6 +165,8 @@ test.describe("Sushi Tide", {
     const after = await drag(page, 10, 2);
     expect(after.mode).toBe("clear");
     expect(after.stars[0]).toBeGreaterThan(0);
+    await expect(page.locator('[role="grid"]')).toHaveAttribute("aria-busy", "false");
+    await expect(page.getByRole("status")).toContainText("Order served");
     await expect.poll(async () => (await state(page)).effects).toBe(0);
     await page.keyboard.press("Enter");
     expect((await settle(page)).level).toBe(2);
@@ -195,6 +199,12 @@ test.describe("Sushi Tide", {
     expect(stops[1].ice.some(Boolean)).toBe(true);
     expect(stops[3].board).toContain(7);
     expect(stops[6].sauce.some(Boolean)).toBe(true);
+    const ferry = stops[18];
+    expect(ferry.needs[8]).toBe(2);
+    expect(ferry.sauce.filter(Boolean)).toHaveLength(2);
+    ferry.sauce.forEach((spill, i) => {
+      if (spill) expect(ferry.board[i]).toBeGreaterThanOrEqual(0);
+    });
     const shapes = new Set(stops.map(({ board }) => board.map((n) => n < 0 ? "#" : ".").join("")));
     expect(shapes.size).toBeGreaterThanOrEqual(6);
   });
@@ -223,6 +233,28 @@ test.describe("Sushi Tide", {
     expect(outcomes[4].score).toBeGreaterThanOrEqual(640);
   });
 
+  test("Aurora fires the original power even when no other tiles share its color", async ({ page }) => {
+    const scores = await page.evaluate(() => {
+      const game = window.sushi;
+      return ["row", "col", "bomb"].map((power) => {
+        game.start(1);
+        // Only the partner has type 5. No converted copies can fire on its behalf.
+        const board = Array.from({ length: 64 }, (_, i) => ((i >> 3) + i % 8) % 5);
+        board[28] = 5;
+        const specials = Array(64).fill("");
+        specials[27] = "wild";
+        specials[28] = power;
+        game.load({ board, specials, needs: [99, 0, 0, 0, 0, 0] });
+        game.step(27, 28);
+        return game.state().score;
+      });
+    });
+    // The row includes both partners. The column also clears the adjacent rainbow.
+    expect(scores[0]).toBeGreaterThanOrEqual(80);
+    expect(scores[1]).toBeGreaterThanOrEqual(90);
+    expect(scores[2]).toBeGreaterThanOrEqual(90);
+  });
+
   test("the final board can be won by playing through all four objectives", async ({ page }) => {
     // A replay of Royal Omakase. Single numbers aim a charged cut, pairs swap neighbors.
     const result = await page.evaluate(() => {
@@ -249,6 +281,32 @@ test.describe("Sushi Tide", {
     await page.keyboard.press("Space");
     await expect(grid.getByRole("gridcell", { selected: true })).toHaveAccessibleName(/row 1 column 2/i);
     await expect(page.getByRole("status")).toContainText(/salmon/i);
+  });
+
+  test("pausing mid-cut settles announcements and keyboard resume restores tray focus", async ({ page }) => {
+    const grid = page.locator('[role="grid"]');
+    await grid.focus();
+    await page.keyboard.press("f");
+    await page.keyboard.press("Space");
+    await expect(grid).toHaveAttribute("aria-busy", "true");
+    await page.keyboard.press("p");
+    await expect(grid).toBeHidden();
+    await expect(grid).toHaveAttribute("aria-busy", "false");
+    const status = page.getByRole("status");
+    await expect(status).toContainText("Paused");
+    // Replacing identical live text every frame can cause repeated announcements.
+    const stable = await status.evaluate(async (element) => {
+      const message = element.firstChild;
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      return element.firstChild === message;
+    });
+    expect(stable).toBe(true);
+    await page.keyboard.press("Enter");
+    await expect(grid).toBeFocused();
+    await settle(page);
+    await expect(grid).toHaveAttribute("aria-busy", "false");
+    await expect(grid).toHaveAttribute("aria-activedescendant", "sushi-0");
   });
 
   test("a route code restores an earned stop without browser storage", async ({ page }) => {
@@ -282,9 +340,12 @@ test.describe("Sushi Tide", {
     await page.keyboard.press("f");
     expect((await state(page)).aiming).toBe(true);
     const point = await page.evaluate(() => window.sushi.point(27));
+    await page.mouse.move(point.x, point.y);
+    expect((await state(page)).aimAt).toBe(27);
     await page.mouse.click(point.x, point.y);
     const after = await settle(page);
     expect(after.aiming).toBe(false);
+    expect(after.cursor).toBe(27);
     expect(after.moves).toBe(before.moves);
     expect(after.score).toBeGreaterThan(0);
   });
