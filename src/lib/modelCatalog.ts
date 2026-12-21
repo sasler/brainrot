@@ -18,6 +18,7 @@ export const MODEL_CATALOG = {
   "opus-4-6": { displayName: "Claude Opus 4.6", family: "Claude", company: "Anthropic", color: "#E58A65" },
   "opus-4-8": { displayName: "Claude Opus 4.8", family: "Claude", company: "Anthropic", color: "#F2A07B" },
   "opus-5": { displayName: "Claude Opus 5", family: "Claude", company: "Anthropic", color: "#FFB68F" },
+  "opus-5-6": { displayName: "Claude Opus 5.6", family: "Claude", company: "Anthropic", color: "#FF8A4C" },
   "gemini-3-1-pro": { displayName: "Google Gemini 3.1 Pro", family: "Google Gemini", company: "Google", color: "#4285F4" },
   "gemini-neon-4": { displayName: "Google Gemini Neon 4", family: "Google Gemini", company: "Google", color: "#00C2FF" },
   "gemma-4-12b": { displayName: "Google Gemma 4 12B", family: "Google Gemma", company: "Google", color: "#34A853" },
@@ -50,6 +51,7 @@ for (const [modelId, model] of Object.entries(MODEL_CATALOG)) {
 }
 
 for (const [alias, modelId] of Object.entries({
+  "opus 5.6": "opus-5-6",
   "gpt 5.4": "gpt-5-4",
   "gpt 5.4 mini": "gpt-5-4-mini",
   "gpt 5.5": "gpt-5-5",

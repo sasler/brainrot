@@ -74,6 +74,7 @@ test.describe("Model identity system", {
   });
 
   for (const [modelId, name, color] of [
+    ["opus-5-6", "Claude Opus 5.6", "#FF8A4C"],
     ["gemini-neon-4", "Google Gemini Neon 4", "#00C2FF"],
     ["gpt-6-3-astra", "OpenAI GPT 6.3 Astra", "#60F5BC"],
   ]) {
