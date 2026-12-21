@@ -6588,6 +6588,20 @@
           ]
         },
         {
+          "model": "Claude Opus 5.6",
+          "modelId": "opus-5-6",
+          "date": "2026-12-21",
+          "linesOfCode": 1988,
+          "path": "/games/kart-racing/opus-5-6/index.html",
+          "features": [
+            "sound",
+            "music",
+            "3d",
+            "particles",
+            "powerups"
+          ]
+        },
+        {
           "model": "Google Gemini Neon 4",
           "modelId": "gemini-neon-4",
           "date": "2026-11-22",
