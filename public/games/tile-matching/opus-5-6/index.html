@@ -1,0 +1,2704 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17120e">
+<title>Clerestory: Claude Opus 5.6 Tile Matching</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --chalk: #f6ead2;
+    --ash: #c9b99b;
+    --gold: #ffcb6b;
+    --iron: #17130f;
+    --serif: "Hoefler Text", "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--iron); overscroll-behavior: none; }
+  body { font: 17px/1.4 var(--serif); color: var(--chalk); user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; touch-action: none; outline: none; }
+  #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; text-shadow: 0 1px 2px #000e, 0 0 5px #000a, 0 0 16px #000a; }
+  section, .panel { position: absolute; inset: 0; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; pointer-events: auto; text-shadow: inherit; padding: 0; }
+  button:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
+  svg { display: block; width: 100%; height: 100%; }
+  #defs { position: absolute; width: 0; height: 0; }
+  kbd { font: 13px/1 var(--serif); color: var(--ash); padding-left: 5px; }
+
+  /* Buttons are small leaded lights. */
+  .glass {
+    min-width: 168px; padding: 10px 22px 11px; font-size: 19px; line-height: 1.2; color: #fff3d8;
+    border: 3px solid #14110e; border-radius: 5px;
+    background: linear-gradient(170deg, #40618fcc, #1d3357e6); box-shadow: 0 0 0 1px #6d6252, 0 3px 14px #0009, inset 0 0 14px #a9ccff44;
+    transition: filter .15s, transform .15s;
+  }
+  .glass.primary { background: linear-gradient(170deg, #ffc04df2, #c0611bf2); color: #2a1204; text-shadow: 0 1px 0 #ffe3a1aa; box-shadow: 0 0 0 1px #8a7a5e, 0 0 34px #ff9d3a66, inset 0 0 16px #fff0b599; }
+  .glass.primary kbd { color: #5c2a08; }
+  .glass:hover { filter: brightness(1.16); }
+  .glass:active { transform: translateY(1px); }
+  .row { display: flex; gap: 18px; align-items: center; }
+
+  #play[inert] { opacity: .16; }
+  #play { transition: opacity .25s; }
+  #title .row { position: absolute; left: 0; right: 0; bottom: 36px; justify-content: center; }
+  #title p { position: absolute; left: 0; right: 0; bottom: 98px; text-align: center; font-style: italic; font-size: 20px; }
+
+  #story { position: absolute; left: 34px; top: 640px; width: 310px; text-align: center; }
+  #storyNumber { font-size: 14px; color: var(--ash); }
+  #storyLine { font-style: italic; font-size: 17px; line-height: 1.25; }
+  #hud { position: absolute; left: 1044px; top: 34px; width: 200px; height: 654px; display: flex; flex-direction: column; align-items: center; }
+  #moves { font-size: 88px; line-height: .95; font-variant-numeric: lining-nums tabular-nums; }
+  #moves.low { color: #ff9b78; }
+  #hud .label { font-size: 15px; color: var(--ash); font-style: italic; }
+  #score { font-size: 30px; line-height: 1.15; margin-top: 14px; font-variant-numeric: lining-nums tabular-nums; }
+  #needs { list-style: none; padding: 0; margin-top: 20px; width: 184px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+  #needs li { display: flex; align-items: center; gap: 9px; font-size: 24px; line-height: 1; font-variant-numeric: lining-nums tabular-nums; }
+  #needs svg { width: 34px; height: 34px; flex: none; filter: drop-shadow(0 1px 2px #000b); }
+  #needs b { font-weight: 400; }
+  #needs li.done { opacity: .5; }
+  #kiln { position: absolute; left: 20px; top: 446px; width: 160px; text-align: center; font-size: 17px; }
+  #kiln i { display: block; position: relative; width: 78px; height: 78px; margin: 0 auto 7px; border-radius: 50%; background: conic-gradient(#ffb13d calc(var(--heat, 0) * 360deg), #2b2620 0); box-shadow: 0 0 0 3px #14110e, 0 0 0 4px #6d6252, 0 3px 12px #000a; }
+  #kiln i::after { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: radial-gradient(circle at 50% 70%, #6b3416, #1b1511 75%); }
+  #kiln i svg { position: absolute; inset: 21px; width: 36px; height: 36px; z-index: 1; opacity: .55; }
+  #kiln.hot i { box-shadow: 0 0 0 3px #14110e, 0 0 0 4px #ffcf7a, 0 0 34px #ff8a2a; animation: heat 1.2s ease-in-out infinite alternate; }
+  #kiln.hot i::after { background: radial-gradient(circle at 50% 70%, #ffd76a, #d9500f 75%); }
+  #kiln.hot i svg { opacity: 1; }
+  @keyframes heat { to { filter: brightness(1.25); } }
+  #tools { margin-top: auto; display: flex; gap: 14px; font-size: 15px; white-space: nowrap; }
+  #tools button:hover { color: var(--gold); }
+  #tip { position: absolute; left: 340px; top: 690px; width: 700px; text-align: center; font-size: 16px; line-height: 1.2; opacity: 0; transition: opacity .4s; }
+  #tip.on { opacity: 1; }
+  .callout { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-style: italic; color: #fff6dd; text-shadow: 0 0 4px #1a0b02, 0 1px 3px #1a0b02, 0 0 12px #1a0b02, 0 3px 26px #1a0b02; animation: rise 1.15s cubic-bezier(.2, .9, .3, 1) forwards; }
+  .callout small { display: block; text-align: center; font-size: 24px; font-style: normal; color: var(--gold); }
+  @keyframes rise { 0% { opacity: 0; scale: .6; } 14% { opacity: 1; scale: 1.06; } 26% { scale: 1; } 70% { opacity: 1; } 100% { opacity: 0; translate: 0 -46px; } }
+
+  #nave h2 { position: absolute; left: 78px; top: 32px; font-size: 40px; font-weight: 400; line-height: 1.1; }
+  #seasons { position: absolute; right: 78px; top: 42px; display: flex; gap: 26px; font-size: 19px; }
+  #seasons button { color: var(--ash); padding: 4px 2px; }
+  #seasons button[aria-current=true] { color: var(--gold); border-bottom: 2px solid var(--gold); }
+  #panes button { position: absolute; border-radius: 8px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; font-size: 18px; line-height: 1.25; }
+  #panes b { font-weight: 400; height: 24px; }
+  #panes i { font-size: 14px; color: var(--ash); position: absolute; bottom: -19px; }
+  #panes button:not(:disabled):hover b, #panes button:focus-visible b { color: var(--gold); }
+  #panes button:focus-visible { outline: none; }
+  #panes button:focus-visible b { border-bottom: 2px solid var(--gold); }
+  #panes button:disabled { cursor: default; opacity: .62; }
+  .suns { display: flex; gap: 4px; height: 22px; }
+  .suns svg { width: 20px; height: 20px; }
+  #nave .row { position: absolute; left: 0; right: 0; bottom: 34px; justify-content: center; }
+  #naveText { position: absolute; left: 78px; bottom: 44px; font-style: italic; color: var(--ash); }
+
+  #reveal .words { position: absolute; left: 610px; top: 150px; width: 560px; }
+  #revealNumber { font-size: 18px; color: var(--ash); }
+  #revealName { font-size: 54px; line-height: 1.1; font-weight: 400; }
+  #revealLine { font-size: 29px; line-height: 1.32; font-style: italic; margin: 20px 0 30px; text-wrap: balance; }
+  #revealSuns { height: 46px; gap: 10px; }
+  #revealSuns svg { width: 44px; height: 44px; }
+  #revealScore { margin: 12px 0 34px; font-size: 20px; }
+
+  .panel { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
+  .panel h2 { font-size: 60px; font-weight: 400; line-height: 1.1; }
+  .panel p { font-size: 21px; max-width: 620px; margin-bottom: 14px; }
+  .panel .row { flex-wrap: wrap; justify-content: center; }
+  #craft { display: grid; grid-template-columns: repeat(4, 214px); gap: 26px; margin: 10px 0 22px; }
+  #craft div { font-size: 16px; line-height: 1.3; color: #e6d8bd; }
+  #craft span { display: block; width: 48px; height: 48px; margin: 0 auto 8px; filter: drop-shadow(0 0 10px #ffb64b88); }
+  #craft b { display: block; font-size: 20px; font-weight: 400; color: var(--chalk); }
+  #all .words { position: absolute; left: 0; right: 0; bottom: 30px; text-align: center; }
+  #all p { font-size: 25px; font-style: italic; margin-bottom: 18px; }
+  #all .row { justify-content: center; }
+  #live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #nogl { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 30px; background: var(--iron); }
+
+  .tall #story { display: none; }
+  .tall #hud { left: 330px; width: 352px; top: 34px; height: 530px; }
+  .tall #needs { width: 330px; grid-template-columns: repeat(3, 1fr); }
+  .tall #kiln { left: 96px; top: 368px; }
+  .tall #tools { font-size: 18px; }
+  .tall #tip { left: 20px; width: 680px; top: 1244px; }
+  .tall #title .row, .tall #nave .row { bottom: 90px; }
+  .tall #title .row { flex-direction: column; bottom: 330px; }
+  .tall #title p { bottom: 560px; }
+  .tall #nave h2 { left: 40px; } .tall #seasons { right: 40px; } .tall #naveText { display: none; }
+  .tall #reveal .words { left: 60px; top: 760px; width: 600px; text-align: center; }
+  .tall #reveal .row, .tall #reveal .suns { justify-content: center; flex-wrap: wrap; }
+  .tall #craft { grid-template-columns: repeat(2, 260px); }
+  @media (prefers-reduced-motion: reduce) { #kiln.hot i { animation: none; } }
+</style>
+</head>
+<body>
+<canvas id="glass" tabindex="0" role="application" aria-label="Clerestory board. Arrow keys move, Space picks up a pane, an arrow then swaps it."></canvas>
+<svg id="defs" aria-hidden="true"><linearGradient id="spectrum"><stop stop-color="#ff5a62"/><stop offset=".3" stop-color="#ffd24d"/><stop offset=".55" stop-color="#4ddc8a"/><stop offset=".78" stop-color="#4fa4ff"/><stop offset="1" stop-color="#b777ff"/></linearGradient></svg>
+<div id="stage">
+  <section id="title" hidden>
+    <p>A tale in twenty windows</p>
+    <div class="row">
+      <button class="glass primary" data-do="begin">Let the light in<kbd>Enter</kbd></button>
+      <button class="glass" data-do="windows">Windows<kbd>W</kbd></button>
+      <button class="glass" data-do="vigil">Endless vigil<kbd>V</kbd></button>
+    </div>
+  </section>
+
+  <section id="nave" hidden>
+    <h2 id="naveTitle"></h2>
+    <nav id="seasons" aria-label="Seasons"></nav>
+    <div id="panes"></div>
+    <p id="naveText"></p>
+    <div class="row"><button class="glass" data-do="title">Back<kbd>Esc</kbd></button><button class="glass" data-do="vigil">Endless vigil</button></div>
+  </section>
+
+  <section id="play" hidden>
+    <div id="story"><div id="storyNumber"></div><div id="storyLine"></div></div>
+    <div id="hud">
+      <div id="moves"></div><div class="label">moves of daylight</div>
+      <div id="score"></div>
+      <ul id="needs" aria-label="Glass still needed"></ul>
+      <button id="kiln" data-do="kiln" aria-disabled="true"><i><span data-icon="2" data-fill="#ffe9b0"></span></i><span id="kilnLabel">Kiln</span><kbd>F</kbd></button>
+      <div id="tools"><button data-do="hint">Hint<kbd>H</kbd></button><button data-do="pause">Pause<kbd>P</kbd></button><button data-do="sound">Sound on <kbd>M</kbd></button></div>
+    </div>
+    <div id="tip"></div>
+    <div id="callouts" aria-hidden="true"></div>
+  </section>
+
+  <section id="reveal" hidden>
+    <div class="words">
+      <div id="revealNumber"></div><h2 id="revealName"></h2>
+      <p id="revealLine"></p>
+      <div id="revealSuns" class="suns" role="img"></div><div id="revealScore"></div>
+      <div class="row"><button id="revealNext" class="glass primary" data-do="next">Next window</button><button class="glass" data-do="again">Again</button><button class="glass" data-do="windows">Windows</button></div>
+    </div>
+  </section>
+
+  <section id="all" hidden>
+    <div class="words"><p>And every morning, the sun comes up for everyone.</p>
+      <div class="row"><button class="glass primary" data-do="vigil">Keep the vigil</button><button class="glass" data-do="windows">Windows</button></div></div>
+  </section>
+
+  <div id="pause" class="panel" role="dialog" aria-label="Paused" hidden>
+    <h2>Paused</h2>
+    <div id="craft">
+      <div><span data-icon="7"></span><b>Lancet</b>Four in a line. Clears its row or column.</div>
+      <div><span data-icon="9"></span><b>Dove</b>Four in a square. Flies to where it is needed.</div>
+      <div><span data-icon="8"></span><b>Rosette</b>An L, T or cross. Shatters all around it.</div>
+      <div><span data-icon="6" data-fill="url(#spectrum)"></span><b>Prism</b>Five in a line. Takes every pane of one colour.</div>
+    </div>
+    <p>Swap two powers together for something larger, or click one twice to fire it. Glass inside the sunbeam counts double.</p>
+    <div class="row"><button class="glass primary" data-do="resume">Resume<kbd>P</kbd></button><button class="glass" data-do="again">Begin again<kbd>R</kbd></button><button class="glass" data-do="windows">Windows</button><button class="glass" data-do="music">Music on</button></div>
+  </div>
+
+  <div id="dark" class="panel" role="dialog" aria-labelledby="darkHead" hidden>
+    <h2 id="darkHead"></h2><p id="darkText"></p>
+    <div class="row"><button id="candle" class="glass primary" data-do="candle">Light a candle for five moves</button><button id="retry" class="glass" data-do="again">Begin again<kbd>R</kbd></button><button class="glass" data-do="windows">Windows</button></div>
+  </div>
+  <div id="live" role="status" aria-live="polite"></div>
+</div>
+<div id="nogl" hidden>Clerestory is painted with WebGL 2, which this browser has turned off.</div>
+<script id="rules">
+// ═══ RULES ═══  No DOM in this block: it resolves a whole turn into "beats" the stage plays back.
+'use strict';
+const SIZE = 8, CELLS = 64, KILN_FULL = 22;
+const RUBY = 0, AMBER = 1, EMERALD = 2, AZURE = 3, VIOLET = 4, OPAL = 5;
+const GLASS = ['ruby', 'amber', 'emerald', 'azure', 'violet', 'opal'];
+
+function random(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6D2B79F5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ─── Drawing helpers for the window cartoons (a lancet is 100 × 210 units) ───
+const n1 = v => Math.round(v * 10) / 10;
+const circ = (x, y, r) => `M${n1(x - r)} ${n1(y)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
+const polar = (x, y, r, deg) => `${n1(x + r * Math.cos(deg * Math.PI / 180))} ${n1(y + r * Math.sin(deg * Math.PI / 180))}`;
+const wedge = (x, y, r0, r1, a0, a1) => {
+  const mid = (a0 + a1) / 2, bulge = r => r / Math.cos((a1 - a0) * Math.PI / 360);
+  return `M${polar(x, y, r0, a0)}L${polar(x, y, r1, a0)}Q${polar(x, y, bulge(r1), mid)} ${polar(x, y, r1, a1)}` +
+    `L${polar(x, y, r0, a1)}Q${polar(x, y, bulge(r0), mid)} ${polar(x, y, r0, a0)}Z`;
+};
+const petal = (x, y, r0, r1, deg, width) => {
+  const m = r0 + (r1 - r0) * .55;
+  return `M${polar(x, y, r0, deg)}Q${polar(x, y, m, deg - width)} ${polar(x, y, r1, deg)}Q${polar(x, y, m, deg + width)} ${polar(x, y, r0, deg)}Z`;
+};
+const starPath = (x, y, points, outer, inner, turn = -90) => 'M' + Array.from({ length: points * 2 },
+  (_, k) => polar(x, y, k % 2 ? inner : outer, turn + k * 180 / points)).join('L') + 'Z';
+const around = (count, fn) => Array.from({ length: count }, (_, k) => fn(k, k * 360 / count));
+const FULL = 'M0 0H100V210H0Z';
+
+// A region is [colour, panes, path, shade, stretch, options]. Later regions are laid over earlier ones.
+const place = (x, y, s, turn = 0, flip = 1) => {
+  const a = turn * Math.PI / 180;
+  return [Math.cos(a) * s * flip, Math.sin(a) * s * flip, -Math.sin(a) * s, Math.cos(a) * s, x, y];
+};
+function wren(x, y, s, body = 2, turn = 0, flip = 1) {
+  const m = { m: place(x, y, s, turn, flip) };
+  return {
+    glass: [
+      [VIOLET, 1, 'M-11 0L-27 -19L-17 -23L-5 -8Z', .8, 1, m],
+      [RUBY, body, 'M-16 2C-16 -10 -4 -14 6 -12C8 -18 19 -19 21 -10L30 -8L20.500 -4C20 8 8 15 -3 13C-10 12 -15 8 -16 2Z', 1, 1, m],
+      [AMBER, 1, 'M19.500 -3C19 7 8 14.500 -3 13C5 9 10 4 11 -4Z', 1.1, 1, m],
+      [VIOLET, 1, 'M-13 -1C-6 -8 6 -6 8 0C3 9 -8 9 -20 6Z', 1, 1, m],
+    ],
+    ink: [['M14 -10.500a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0 -3 0', 1.6, m], ['M2 14L1 21M7 13L8 20', 1.4, m]],
+  };
+}
+function soaring(x, y, s, n = 1, turn = -28) {
+  const m = { m: place(x, y, s, turn) };
+  return {
+    glass: [
+      [AMBER, n, 'M3 -2C8 -18 18 -30 32 -37C31 -20 22 -8 13 -1Z', .9, 1, m],
+      [VIOLET, 1, 'M-17 4L-38 6L-36 15L-14 8Z', .9, 1, m],
+      [RUBY, n + 1, 'M-21 6C-8 -5 8 -8 17 -6L27 -1L18 3C8 11 -8 11 -21 6Z', 1.05, 1, m],
+      [VIOLET, n, 'M-8 1C-17 -16 -16 -34 -5 -47C4 -36 12 -18 8 0Z', 1.1, 1, m],
+    ],
+    ink: [['M16.500 -2.500a.8 .8 0 1 0 1.600 0a.8 .8 0 1 0 -1.600 0', 1.6, m], ['M-6 -10L5 -10M-9 -20L4 -20M-9 -30L1 -30', .8, m]],
+  };
+}
+const flock = (glass, birds, ink = []) => ({
+  glass: glass.concat(...birds.map(b => b.glass)), ink: ink.concat(...birds.map(b => b.ink)),
+});
+
+const TALE = [
+  // ── I · SUMMER ──
+  { name: 'Daybreak', line: 'Every morning, the sun came up for everyone.', art: () => ({ glass: [
+    [AZURE, 7, FULL, .95, .5],
+    ...[-162, -126, -90, -54, -18].map(a => [AMBER, 2, wedge(50, 128, 20, 150, a - 9, a + 9), 1, 1]),
+    [RUBY, 6, circ(50, 128, 28), 1], [AMBER, 3, circ(50, 128, 16), 1.35],
+    [EMERALD, 5, 'M0 142C20 120 45 120 60 140C75 128 90 128 100 136V210H0Z', .7],
+    [EMERALD, 5, 'M0 168C30 148 60 153 100 174V210H0Z', 1.1],
+    [AZURE, 3, 'M50 157C42 172 62 184 48 210H76C84 188 58 174 58 157Z', 1.15],
+  ], ink: [] }) },
+  { name: 'The Tallest Tree', line: 'In the tallest tree there lived a wren.', art: () => flock([
+    [AZURE, 9, FULL, .95, .5], [AMBER, 3, circ(74, 44, 11), 1.2],
+    [EMERALD, 4, 'M0 182C30 170 70 172 100 184V210H0Z', .7],
+    [VIOLET, 5, 'M42 188C47 160 47 140 45 118L28 96L35 92L48 108L50 84H57L56 110L70 92L76 96L60 122C59 145 61 165 68 188Z', .6],
+    [EMERALD, 13, 'M46 46C62 40 78 52 77 65C93 70 91 93 74 95C62 104 40 104 28 95C10 93 8 73 22 65C20 52 32 42 46 46Z', 1],
+    [AMBER, 1, circ(24, 80, 5), 1], [AMBER, 1, circ(76, 80, 5), 1], [AMBER, 1, circ(62, 58, 5), 1],
+  ], [wren(48, 80, .95)]) },
+  { name: 'The River', line: 'The river carried its light down to the sea.', art: () => ({ glass: [
+    [OPAL, 6, FULL, .75, .5], [AMBER, 3, circ(25, 62, 13), 1.2],
+    [AZURE, 7, 'M0 118C16 108 30 126 50 118S84 108 100 118V210H0Z', .75, .35],
+    [RUBY, 3, 'M38 128C24 124 10 124 2 130C12 136 15 142 14 150C10 158 10 168 14 176C24 172 40 158 50 136Z', .8],
+    [VIOLET, 2, 'M38 56C24 56 13 62 7 72C14 80 17 92 17 106L30 104Z', 1],
+    [RUBY, 7, 'M24 140C8 96 30 44 72 36C90 62 84 112 50 138C42 144 32 146 24 140Z', 1.05],
+    [AMBER, 4, 'M72 36C90 62 84 112 50 138C46 140 42 142 38 142C62 116 74 78 72 36Z', 1],
+    [AZURE, 6, 'M0 166C16 156 34 174 52 165S84 158 100 166V210H0Z', 1.15, .35],
+    [VIOLET, 4, 'M0 188C20 180 40 196 60 187S90 182 100 188V210H0Z', .8, .35],
+  ], ink: [[circ(64, 56, 2.6), 2.4], ['M50 58C58 66 62 72 60 84', 1.4], ['M36 84q7 1 9 8M30 100q7 1 9 8M46 92q7 1 9 8M42 110q6 1 8 7', 1]] }) },
+  { name: 'The Follower', line: 'Flowers turned all day to face it.', art: () => ({ glass: [
+    [AZURE, 10, FULL, .9, .6], [EMERALD, 3, 'M0 190C40 180 70 184 100 190V210H0Z', .65],
+    [EMERALD, 3, 'M46 100C45 140 52 170 47 200H56C59 170 53 140 55 100Z', .8],
+    [EMERALD, 3, 'M50 164C34 138 16 140 7 148C18 168 36 172 50 166Z', 1.15],
+    [EMERALD, 3, 'M53 150C66 126 84 126 93 134C84 154 68 160 53 152Z', 1.15],
+    ...around(14, (k, a) => [AMBER, 1, petal(50, 78, 12, 42, a, 26), k % 2 ? 1.15 : .85]),
+    [RUBY, 6, circ(50, 78, 20), .9], [VIOLET, 3, circ(50, 78, 10), .9],
+  ], ink: [['M48 165C36 156 24 150 12 149M55 151C66 142 78 136 90 135', 1]] }) },
+  { name: 'Noon', line: 'And at noon, the bells rang because of it.', art: () => ({ glass: [
+    [AZURE, 9, FULL, .95], ...around(6, (k, a) => [OPAL, 1, wedge(50, 96, 20, 160, a + 20, a + 40), .8]),
+    [VIOLET, 3, 'M24 38H76V51H24Z', .8], [VIOLET, 2, circ(50, 160, 10), 1],
+    [AMBER, 11, 'M50 50C70 50 72 78 74 104C76 124 84 132 89 142H11C16 132 24 124 26 104C28 78 30 50 50 50Z', 1.05],
+    [RUBY, 4, 'M25.500 104H74.500L78 119H22Z', 1], [RUBY, 4, 'M8 140H92V151H8Z', .85],
+    [EMERALD, 6, 'M0 180C30 168 70 168 100 180V210H0Z', .9],
+  ], ink: [['M34 98C36 80 38 66 46 58', 1.2]] }) },
+  // ── II · STORM ──
+  { name: 'The Cloud', line: 'Then a cloud came, and did not leave.', art: () => ({ glass: [
+    [VIOLET, 9, FULL, .6, .5],
+    ...[16, 32, 50, 82, 97].map(x => [AZURE, 1, `M${x} 100l-12 74h6l12 -74Z`, 1]),
+    [EMERALD, 5, 'M0 184C26 168 60 172 100 182V210H0Z', .6],
+    [RUBY, 3, 'M62 184L77 164L92 184Z', .9], [AMBER, 1, 'M68 184H86V198H68Z', 1.2],
+    [VIOLET, 4, 'M28 64C24 42 46 32 58 44C72 38 84 54 76 68Z', 1.1],
+    [OPAL, 11, 'M14 106C-2 102 0 78 16 77C16 58 42 50 54 65C66 54 88 64 85 80C100 82 100 106 84 108Z', .6],
+    [AMBER, 5, 'M56 100L32 142H47L36 184L71 134H56L68 100Z', 1.3],
+  ], ink: [['M22 92C30 84 40 86 44 94M58 88C66 80 76 82 80 90', 1.2]] }) },
+  { name: 'The Lost Ship', line: 'Ships could not find the shore.', art: () => ({ glass: [
+    [VIOLET, 9, FULL, .65, .5], [OPAL, 2, circ(76, 58, 10), .7],
+    [AMBER, 2, 'M45 40h4V134h-4Z', .7], [RUBY, 1, 'M49 40L70 46L49 54Z', 1.1],
+    [OPAL, 6, 'M50 58C76 70 80 98 72 124H50Z', 1.1], [OPAL, 4, 'M44 64C30 80 19 102 18 124H44Z', .9],
+    [AZURE, 6, 'M0 136C16 126 32 144 50 136S84 126 100 136V210H0Z', .7, .35],
+    [RUBY, 6, 'M8 130H92C88 152 78 164 66 164H32C20 162 10 148 8 130Z', .95],
+    [AMBER, 3, 'M10 137H90L88 144H12Z', 1],
+    [AZURE, 6, 'M0 158C16 146 34 168 52 157S84 148 100 158V210H0Z', 1.15, .35],
+    [EMERALD, 5, 'M0 184C20 174 40 192 60 182S90 176 100 184V210H0Z', .7, .35],
+  ], ink: [['M52 82C62 84 70 86 76 90M52 102C62 103 70 105 75 108M42 92C36 94 30 97 26 100', 1]] }) },
+  { name: 'The Lighthouse', line: 'The lighthouse called. Nothing answered.', art: () => ({ glass: [
+    [VIOLET, 9, FULL, .55, .5],
+    [AMBER, 3, 'M50 61L-8 34V88Z', .9, .4], [AMBER, 3, 'M50 61L108 34V88Z', .9, .4],
+    [AZURE, 7, 'M0 172C16 162 32 180 50 172S84 162 100 172V210H0Z', .8, .35],
+    [EMERALD, 5, 'M8 194C18 164 40 160 50 165C66 158 86 170 94 194Z', .6],
+    [OPAL, 5, 'M38 76H62L68 172H32Z', 1], [RUBY, 3, 'M37 90H63L64.500 106H35.500Z', 1], [RUBY, 3, 'M35 124H65L66.500 141H33.500Z', 1],
+    [VIOLET, 2, 'M33 69H67V77H33Z', .9], [AMBER, 2, 'M41 51H59V69H41Z', 1.5], [RUBY, 1, 'M39 51C41 36 59 36 61 51Z', 1],
+    [AZURE, 5, 'M0 190C16 182 34 198 52 189S84 182 100 190V210H0Z', 1.15, .35],
+  ], ink: [['M50 51V69', 1.2], ['M46 154h8v14h-8Z', 1.4]] }) },
+  { name: 'The Whale', line: 'The whale went down to where it was warmer.', art: () => ({ glass: [
+    [AZURE, 12, FULL, .75, .5], [OPAL, 3, 'M44 0L16 130H36L58 0Z', .55], [OPAL, 2, 'M64 0L70 90H82L76 0Z', .5],
+    [EMERALD, 2, 'M8 206C2 186 16 178 8 160C20 172 14 190 20 206Z', 1], [EMERALD, 2, 'M80 206C74 190 88 182 80 158C96 174 86 192 94 206Z', 1],
+    [AMBER, 5, 'M0 192C24 182 60 196 100 188V210H0Z', .6],
+    [VIOLET, 2, 'M42 122C50 138 46 156 34 164C28 150 28 134 32 124Z', .75],
+    [VIOLET, 9, 'M6 116C4 90 30 74 56 81C72 86 78 94 82 84C76 80 71 71 71 60C80 62 86 68 88 74C90 67 95 62 100 61C100 74 97 84 91 89C90 117 64 141 38 139C20 138 8 131 6 116Z', 1.1],
+    [OPAL, 4, 'M6 118C24 130 56 128 88 104C82 124 60 140 38 139C20 138 8 131 6 118Z', .9, .2],
+    [RUBY, 2, 'M56 164C64 158 72 160 76 166L84 160V174L76 168C70 174 62 172 56 164Z', 1.1], [RUBY, 1, 'M22 60C28 55 34 57 37 61L43 57V67L37 63C33 67 27 66 22 60Z', 1.1],
+  ], ink: [[circ(27, 103, 1.6), 1.8], ['M7 112C14 114 20 113 25 110', 1.2]] }) },
+  { name: 'The Vow', line: '“I am small,” said the wren. “But I go up.”', art: () => flock([
+    [AZURE, 9, FULL, .95, .5], ...[70, 100, 130, 160].map(a => [AMBER, 1, wedge(64, 36, 8, 74, a - 7, a + 7), .8]),
+    [AMBER, 3, circ(64, 36, 13), 1.4],
+    [VIOLET, 4, 'M0 140C10 124 28 126 34 138C42 122 64 122 70 138C80 126 94 128 100 142V170H0Z', .7],
+    [OPAL, 8, 'M0 160C10 146 26 148 32 158C40 144 62 144 68 158C78 148 94 150 100 162V190H0Z', .85],
+    [EMERALD, 6, 'M0 190L10 172L20 190L32 168L44 190L56 174L66 190L80 168L92 190L100 178V210H0Z', .8],
+  ], [soaring(42, 108, 1.15, 3)]) },
+  // ── III · WINTER ──
+  { name: 'The Mountain', line: 'She flew until the air turned thin.', art: () => flock([
+    [AZURE, 7, FULL, .8, .5], [AMBER, 3, circ(76, 54, 10), .9],
+    [VIOLET, 6, 'M-8 158L28 78L62 158Z', .7], [VIOLET, 7, 'M18 164L58 62L110 164Z', 1],
+    [OPAL, 3, 'M28 78L41 108L33 101L27 110L20 100L14 109Z', 1], [OPAL, 4, 'M58 62L77 100L68 94L60 106L52 93L44 98Z', 1.2],
+    [OPAL, 7, 'M0 162C30 146 70 152 100 164V210H0Z', .85],
+    ...[16, 36, 84].map((x, k) => [EMERALD, 2, `M${x} ${146 + k * 4}l13 46h-26Z`, .8]),
+  ], [soaring(36, 52, .6)]) },
+  { name: 'The Stag', line: 'A stag lent her its shadow to rest in.', art: () => ({ glass: [
+    [VIOLET, 8, FULL, .6], [OPAL, 7, circ(50, 68, 37), .75],
+    [EMERALD, 5, 'M0 40H13V210H0Z', .7], [EMERALD, 5, 'M87 40H100V210H87Z', .7],
+    [AZURE, 5, 'M0 172C30 162 70 162 100 172V210H0Z', 1],
+    [RUBY, 9, 'M42 120C28 140 22 164 20 210H80C78 164 72 140 58 120C56 132 44 132 42 120Z', .8],
+    [AMBER, 4, 'M43 98C40 82 21 80 22 52M31 80C24 76 17 74 14 62M37 86C39 72 36 64 35 52', 1.1, 1, { w: 5 }],
+    [AMBER, 4, 'M57 98C60 82 79 80 78 52M69 80C76 76 83 74 86 62M63 86C61 72 64 64 65 52', 1.1, 1, { w: 5 }],
+    [RUBY, 1, 'M40 100L18 94L36 112Z', 1], [RUBY, 1, 'M60 100L82 94L64 112Z', 1],
+    [AMBER, 3, 'M37 97C44 90 56 90 63 97L58 124C56 134 44 134 42 124Z', .75],
+    [OPAL, 3, 'M42 134L50 180L58 134L50 140Z', 1.1],
+  ], ink: [[circ(43, 106, 1.3), 1.6], [circ(57, 106, 1.3), 1.6], ['M47 126h6l-3 3Z', 1.6]] }) },
+  { name: 'The Owl', line: 'An owl lent her its eyes.', art: () => ({ glass: [
+    [AZURE, 9, FULL, .6], [OPAL, 3, circ(74, 38, 12), 1.1],
+    [EMERALD, 6, 'M0 192C20 178 34 190 50 184S84 178 100 192V210H0Z', .7],
+    [AMBER, 9, 'M24 92C22 66 33 58 27 42C38 50 62 50 73 42C67 58 78 66 76 92C80 130 70 162 50 166C30 162 20 130 24 92Z', .75],
+    [VIOLET, 5, 'M23 90C11 118 20 152 42 166C34 142 32 116 35 98Z', 1], [VIOLET, 5, 'M77 90C89 118 80 152 58 166C66 142 68 116 65 98Z', 1],
+    [OPAL, 3, circ(38, 74, 13), 1.05], [OPAL, 3, circ(62, 74, 13), 1.05],
+    [AMBER, 1, circ(38, 74, 6.5), 1.5], [AMBER, 1, circ(62, 74, 6.5), 1.5], [RUBY, 1, 'M45 80H55L50 95Z', 1.1],
+    [OPAL, 5, 'M37 102H63C66 126 60 146 50 153C40 146 34 126 37 102Z', .7],
+    [RUBY, 5, 'M0 164C30 158 70 171 100 158V172C70 185 30 172 0 178Z', .65],
+  ], ink: [[circ(38, 74, 1.8), 3], [circ(62, 74, 1.8), 3], ['M42 112q4 5 8 0q4 5 8 0M41 124q4 5 9 0q5 5 9 0M44 136q3 5 6 0q3 5 6 0', 1.1], ['M44 160v8M48 161v8M54 161v8M58 160v8', 1.4]] }) },
+  { name: 'The Fox', line: 'A fox lent her the fire in its coat.', art: () => ({ glass: [
+    [VIOLET, 5, 'M0 0H100V70H0Z', .7], [AZURE, 7, 'M0 60H100V210H0Z', .8, .6], [AMBER, 3, circ(50, 34, 11), 1.1],
+    ...[10, 90].map(x => [EMERALD, x > 50 ? 2 : 3, `M${x} 84l17 90h-34Z`, .75]),
+    [OPAL, 7, 'M0 172C26 160 70 164 100 172V210H0Z', .9],
+    [RUBY, 4, 'M56 184C86 192 102 166 92 138C88 124 74 126 76 140C79 154 70 164 56 162Z', .8],
+    [OPAL, 2, 'M93 146C94 128 84 116 74 128C74 140 80 146 93 146Z', 1.1],
+    [RUBY, 8, 'M34 100C22 124 20 154 24 186H66C72 162 66 126 58 102Z', 1],
+    [OPAL, 3, 'M36 104H56L58 138L46 158L34 138Z', 1],
+    [RUBY, 5, 'M18 80L20 50L36 66H56L72 50L74 80L46 112Z', 1.15],
+    [OPAL, 1, 'M18 80L46 112L38 88Z', 1.1], [OPAL, 1, 'M74 80L46 112L54 88Z', 1.1],
+  ], ink: [['M31 82l6 -2M55 80l6 2', 2.2], [circ(46, 109, 1.6), 3], ['M36 186v-18M46 186v-14', 1.2]] }) },
+  { name: 'The Snow', line: 'The snow lent her nothing at all.', art: () => flock([
+    [VIOLET, 8, FULL, .65], [AZURE, 9, circ(50, 98, 46), .75],
+    ...around(6, (k, a) => [OPAL, 2, `M50 98L${polar(50, 98, 43, a + 30)}`, 1.15, 1, { w: 6 }]),
+    ...around(6, (k, a) => [k % 2 ? OPAL : AZURE, 1, `M${polar(50, 98, 32, a + 12)}L${polar(50, 98, 24, a + 30)}L${polar(50, 98, 32, a + 48)}`, 1.4, 1, { w: 4.5 }]),
+    [AMBER, 4, starPath(50, 98, 6, 15, 9), 1.1],
+    [EMERALD, 5, 'M0 186L12 160L24 186L40 164L54 186H72L86 158L100 184V200H0Z', .7],
+    [AZURE, 5, 'M0 184C30 172 70 178 100 184V210H0Z', 1.1],
+  ], [wren(48, 178, .62, 2)]) },
+  // ── IV · NIGHT ──
+  { name: 'The Moon', line: 'Above the snow there was only the moon.', art: () => flock([
+    [VIOLET, 9, 'M0 0H100V130H0Z', .6], [AZURE, 7, 'M0 124C30 112 70 116 100 126V210H0Z', .7, .5],
+    [OPAL, 11, 'M60 32A38 38 0 1 0 86 94A31 31 0 1 1 60 32Z', 1.25],
+    ...[[76, 60, 7], [62, 76, 5.5], [30, 34, 5], [88, 114, 5], [14, 122, 6]].map(([x, y, r]) => [AMBER, 1, starPath(x, y, 5, r, r * .45), 1.4]),
+    [OPAL, 6, 'M0 168L18 142L32 160L52 134L70 160L84 146L100 166V190H0Z', .75],
+    [EMERALD, 7, 'M0 188C24 176 40 186 60 180S90 180 100 186V210H0Z', .7],
+  ], [soaring(56, 116, .55)]) },
+  { name: 'The Key', line: 'The moon had kept a key, for whoever came.', art: () => ({ glass: [
+    [VIOLET, 7, FULL, .55], ...around(9, (k, a) => [AZURE, 1, wedge(50, 62, 20, 170, a + 10, a + 28), .7]),
+    [OPAL, 6, 'M0 186C24 170 40 184 56 176S88 172 100 184V210H0Z', .9],
+    [EMERALD, 5, 'M48 104C16 106 14 132 40 134S78 154 60 172', .9, 1, { w: 6 }],
+    [AMBER, 5, 'M45.500 82H54.500V170H45.500Z', 1.1], [AMBER, 4, 'M54 138H78V146H66V151H78V162H54Z', 1.1],
+    [AMBER, 8, circ(50, 58, 19), 1.1, 1, { w: 9 }], [RUBY, 4, circ(50, 58, 12), 1], [RUBY, 3, 'M38 80H62V90H38Z', .9],
+  ], ink: [['M50 47V69M39 58H61', .9]] }) },
+  { name: 'The Lantern', line: 'Behind the last cloud, the sun was locked in a lantern.', art: () => ({ glass: [
+    [AZURE, 9, FULL, .5], [VIOLET, 1, 'M47 0H53V36H47Z', .9], [VIOLET, 5, 'M50 32L82 68H18Z', .9],
+    [RUBY, 7, 'M22 68H78V150H22Z', .7],
+    ...around(8, (k, a) => [AMBER, 1, petal(50, 109, 12, 36, a + 22, 20), .9]),
+    [AMBER, 5, circ(50, 109, 17), 1.5],
+    ...[22, 38, 59, 75].map(x => [VIOLET, 1, `M${x} 68h3.500v82h-3.500Z`, .7]),
+    [VIOLET, 4, 'M15 148H85V160H15Z', .9],
+    [OPAL, 8, 'M0 170C10 154 26 158 32 168C40 154 62 154 68 168C78 156 94 158 100 172V196H0Z', .75],
+    [EMERALD, 5, 'M0 190C30 180 70 182 100 190V210H0Z', .5],
+  ], ink: [] }) },
+  { name: 'The Song', line: 'The key turned. She sang until it woke.', art: () => flock([
+    [AZURE, 8, FULL, .85],
+    ...around(12, (k, a) => [k % 2 ? RUBY : AMBER, 1, wedge(50, 84, 24, 160, a + 6, a + 22), k % 2 ? .85 : .95]),
+    [AMBER, 7, circ(50, 84, 36), 1.4],
+    [EMERALD, 3, 'M8 172C8 150 26 146 34 156C30 170 20 176 8 172Z', 1], [EMERALD, 3, 'M66 172C72 188 90 190 96 180C90 166 76 164 66 172Z', 1],
+    [VIOLET, 5, 'M0 158C30 152 70 172 100 160V170C70 183 30 164 0 170Z', .7],
+    [EMERALD, 5, 'M0 192C30 182 70 184 100 192V210H0Z', .7],
+    ...[[84, 94], [75, 76], [85, 60]].map(([x, y]) => [OPAL, 1, circ(x, y, 5.5), 1.3]),
+  ], [wren(46, 130, 1.5, 6)], [['M88.500 93V80l5 4M79.500 75V60l5 4M89.500 59V46l-5 -3', 1.6]]) },
+  { name: 'Clerestory', line: 'And every morning, the sun comes up for everyone.', art: () => flock([
+    [AZURE, 9, FULL, .8],
+    ...around(12, (k, a) => [k % 2 ? OPAL : EMERALD, 1, petal(50, 84, 26, 49, a, 22), 1]),
+    ...around(12, (k, a) => [k % 2 ? VIOLET : AZURE, 1, wedge(50, 84, 20, 34, a + 15, a + 45), 1.1]),
+    ...around(8, (k, a) => [k % 2 ? RUBY : AMBER, 1, petal(50, 84, 4, 27, a, 40), 1.1]),
+    [AMBER, 3, circ(50, 84, 9), 1.5],
+    [EMERALD, 5, 'M0 158C20 138 45 138 60 156C75 144 90 144 100 152V210H0Z', .7],
+    [EMERALD, 5, 'M0 180C30 162 60 166 100 184V210H0Z', 1.1],
+    [AZURE, 4, 'M50 170C42 182 62 192 50 210H76C84 194 58 184 58 170Z', 1.15],
+  ], [wren(26, 166, .75, 2)]) },
+];
+
+// Board plans: . glass  # stone  s/S soot (one or two coats)  l leaded  f/F frost  d shade
+const PLANS = [
+  { moves: 15, plan: '', tip: 'Drag a pane onto its neighbour to line up three alike. Each one lights a piece of the picture.' },
+  { moves: 19, plan: '', tip: 'The sunbeam crosses the board as you play. Glass matched inside it counts twice.' },
+  { moves: 19, plan: '#......#/......../......../......../......../......../......../#......#', tip: 'Four in a row forges a Lancet. A square of four calls a Dove. Click a power twice to fire it.' },
+  { moves: 23, plan: '......../......../..ssss../..ssss../..ssss../..ssss../......../........', tip: 'Soot swallows the first glass you clear on it. Clean it before you need the light.' },
+  { moves: 23, plan: '..####../......../......../.s....s./.s....s./.s....s./ssssssss/...ss...', tip: 'Spare glass heats the kiln. When it is hot, press F and choose a colour to flood.' },
+  { moves: 22, plan: '......../......../.l....l./...ll.../...ll.../.l....l./......../........', tip: 'Leaded panes cannot be moved. Match them, or blast them, to break the lead.' },
+  { moves: 25, plan: '...#..../...#..../......../l......l/l......l/s.s..s.s/ssssssss/#ssssss#', tip: 'Two powers swapped together make something larger.' },
+  { moves: 27, plan: '......../...##.../...##.../..l..l../...##.../...##.../.ssssss./ssssssss', tip: 'Glass falls behind the stone.' },
+  { moves: 24, plan: '......../.SS..SS./.SS..SS./...ll.../...ll.../.SS..SS./.SS..SS./........', tip: 'Thick soot needs clearing twice.' },
+  { moves: 22, plan: '#..ll..#/......../.l.ss.l./..ssss../..ssss../.l.ss.l./......../#..ll..#', tip: 'Watch where the sun will be, not where it is.' },
+  { moves: 22, plan: '......../......../......../......../......../......../.ff..ff./ffffffff', tip: 'Frost blocks the glass. Match beside it to crack it.' },
+  { moves: 21, plan: '#......#/......../f......f/ff....ff/f......f/......../..f..f../#.ffff.#', tip: '' },
+  { moves: 27, plan: '......../.##..##./.##..##./......../..FFFF../..FFFF../...ff.../........', tip: 'Thick frost needs cracking twice.' },
+  { moves: 23, plan: '......../......../l.ssss.l/l.ssss.l/..ssss../f......f/ff....ff/fff..fff', tip: '' },
+  { moves: 23, plan: '...ff.../.f....f./..f..f../f..SS..f/f..SS..f/..f..f../.f....f./...ff...', tip: '' },
+  { moves: 20, plan: '......../......../......../...dd.../...dd.../......../......../........', tip: 'Shade spreads every move you leave it alone. Match beside it to drive it out.' },
+  { moves: 25, plan: '..#..#../..#..#../......../......../..s..s../..s..s../d..ss..d/dd.ss.dd', tip: '' },
+  { moves: 26, plan: '#......#/.llllll./.l....l./.l.dd.l./.l.dd.l./.l....l./.llllll./#......#', tip: '' },
+  { moves: 24, plan: '......../.s....s./.sF..Fs./.sF..Fs./......../..l..l../d..ff..d/dd.ff.dd', tip: '' },
+  { moves: 31, plan: '#..ll..#/......../.S.ff.S./..f##f../..f##f../.S.ff.S./......../#d....d#', tip: 'The last window.' },
+];
+const CHAPTERS = ['Summer', 'Storm', 'Winter', 'Night'];
+const LEVELS = TALE.length;
+
+function rose(number, seed) {
+  // Endless play: a rose window drawn fresh from the seed, always symmetrical.
+  const rng = random(seed * 977 + number * 131), pick = list => list[Math.floor(rng() * list.length)];
+  const bag = [0, 1, 2, 3, 4, 5].sort(() => rng() - .5), fold = pick([6, 8, 10]), y = 86, glass = [];
+  const shade = () => .85 + rng() * .4;
+  glass.push([bag[0], 7, FULL, .6]);
+  const s1 = shade(), s2 = shade(), s3 = shade(), turn = rng() * 30;
+  for (let k = 0; k < 12; k++) glass.push([bag[k % 2 ? 1 : 2], 1, petal(50, y, 22, 46, k * 30, 24), s1]);
+  for (let k = 0; k < fold; k++) glass.push([bag[k % 2 ? 3 : 0], 1, wedge(50, y, 14, 31, k * 360 / fold, (k + 1) * 360 / fold), s2]);
+  for (let k = 0; k < 6; k++) glass.push([bag[k % 2 ? 4 : 5], 1, petal(50, y, 3, 24, k * 60 + turn, 42), s3]);
+  glass.push([bag[1], 2, circ(50, y, 8), 1.4]);
+  for (let k = 0; k < 6; k++) glass.push([bag[k % 2 ? 5 : 3], 1, wedge(50, 170, 0, 24, k * 60 + 30, k * 60 + 90), 1]);
+  glass.push([bag[4], 2, circ(50, 170, 9), 1.3]);
+  return { name: `Rose ${number}`, line: 'Keep the vigil. Every rose buys more daylight.', art: () => ({ glass, ink: [] }) };
+}
+const artCache = new Map();
+function artOf(win) {
+  if (!artCache.has(win)) artCache.set(win, win.art());
+  return artCache.get(win);
+}
+// Panes in the order they are glazed: the subject first, then the ground behind it.
+function panesOf(win) {
+  const list = [];
+  artOf(win).glass.forEach(([color, count], region) => {
+    for (let k = 0; k < count; k++) list.push({ region, color, k });
+  });
+  return list.sort((a, b) => b.region - a.region || a.k - b.k);
+}
+
+const near = i => {
+  const list = [];
+  if (i % 8) list.push(i - 1);
+  if (i % 8 < 7) list.push(i + 1);
+  if (i > 7) list.push(i - 8);
+  if (i < 56) list.push(i + 8);
+  return list;
+};
+const apart = (a, b) => Math.abs(a % 8 - b % 8) + Math.abs((a >> 3) - (b >> 3));
+// The four power-ups: lancet (row or col), dove, burst (the rosette) and prism.
+const isLine = p => p === 'row' || p === 'col';
+
+class Game {
+  constructor({ level = 1, seed = 1, endless = false } = {}) {
+    Object.assign(this, { level, seed, endless, rng: random(seed), nextId: 1, score: 0, kiln: 0, chain: 0, bestChain: 0,
+      used: 0, roses: 0, over: '', candle: false, stars: 0 });
+    const spec = endless ? { moves: 18, plan: '' } : PLANS[level - 1];
+    this.moves = this.budget = spec.moves;
+    this.stone = Array(CELLS).fill(false);
+    this.soot = Array(CELLS).fill(0);
+    this.tiles = Array(CELLS).fill(null);
+    this.hang(endless ? rose(1, seed) : TALE[level - 1]);
+    const plan = spec.plan.replaceAll('/', '').padEnd(CELLS, '.');
+    for (let i = 0; i < CELLS; i++) {
+      const c = plan[i];
+      this.stone[i] = c === '#';
+      this.soot[i] = c === 's' ? 1 : c === 'S' ? 2 : 0;
+    }
+    this.deal(plan);
+  }
+
+  hang(win) {
+    this.window = win;
+    this.panes = panesOf(win);
+    // Each pane takes this many pieces of glass before it shines.
+    this.coats = this.level === 1 && !this.endless ? 1 : 2;
+    this.lit = this.panes.map(() => 0);
+    this.need = Array(6).fill(0);
+    for (const p of this.panes) this.need[p.color] += this.coats;
+    // Colours the picture asks for are twice as common, so few matches are wasted.
+    this.odds = this.need.map(n => n ? 1 : .5);
+  }
+
+  int(n) { return Math.floor(this.rng() * n); }
+  color() {
+    let r = this.rng() * this.odds.reduce((a, b) => a + b, 0);
+    for (let c = 0; c < 6; c++) if ((r -= this.odds[c]) < 0) return c;
+    return 5;
+  }
+  tile(type = this.color(), power = '') { return { id: this.nextId++, kind: 'glass', type, power, lock: 0, hp: 0 }; }
+  blocker(kind, hp = 1) { return { id: this.nextId++, kind, type: -1, power: '', lock: 0, hp }; }
+
+  deal(plan) {
+    do {
+      for (let i = 0; i < CELLS; i++) {
+        const c = plan[i];
+        if (c === '#') continue;
+        if (c === 'f' || c === 'F') this.tiles[i] = this.blocker('frost', c === 'F' ? 2 : 1);
+        else if (c === 'd') this.tiles[i] = this.blocker('shade');
+        else {
+          this.tiles[i] = this.tile();
+          for (let tries = 0; this.forms(i) && tries < 40; tries++) this.tiles[i].type = this.color();
+          if (c === 'l') this.tiles[i].lock = 1;
+        }
+      }
+    } while (this.groups().length || !this.anyMove());
+  }
+
+  // The lit pair of columns. It crosses once per window, or back and forth during a vigil.
+  get beam() {
+    if (this.endless) { const k = (this.used >> 1) % 12; return k > 6 ? 12 - k : k; }
+    return Math.min(6, Math.floor(this.used / this.budget * 7));
+  }
+  get beamStays() {
+    const now = this.beam;
+    for (let k = 1; k < 9; k++) {
+      const next = this.endless ? (u => u > 6 ? 12 - u : u)(((this.used + k) >> 1) % 12) : Math.min(6, Math.floor((this.used + k) / this.budget * 7));
+      if (next !== now) return k;
+    }
+    return 0;
+  }
+  get left() { return this.need.reduce((a, b) => a + b, 0); }
+
+  same(i, type) { const t = this.tiles[i]; return !!t && t.kind === 'glass' && t.type === type && type >= 0; }
+  forms(i) {
+    const t = this.tiles[i];
+    if (!t || t.kind !== 'glass' || t.type < 0) return false;
+    const x = i % 8, y = i >> 3;
+    const reach = (dx, dy) => {
+      let n = 0;
+      for (let cx = x + dx, cy = y + dy; cx >= 0 && cx < 8 && cy >= 0 && cy < 8 && this.same(cy * 8 + cx, t.type); cx += dx, cy += dy) n++;
+      return n;
+    };
+    if (reach(1, 0) + reach(-1, 0) > 1 || reach(0, 1) + reach(0, -1) > 1) return true;
+    for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+      if (x + dx < 0 || x + dx > 7 || y + dy < 0 || y + dy > 7) continue;
+      if (this.same(i + dx, t.type) && this.same(i + dy * 8, t.type) && this.same(i + dx + dy * 8, t.type)) return true;
+    }
+    return false;
+  }
+
+  groups() {
+    const found = [];
+    const add = (cells, dir) => found.push({ cells: new Set(cells), type: this.tiles[cells[0]].type, h: dir === 'h' ? cells.length : 0, v: dir === 'v' ? cells.length : 0, square: dir === 's' });
+    for (const [dir, step, cross] of [['h', 1, 8], ['v', 8, 1]]) {
+      for (let line = 0; line < 8; line++) {
+        for (let k = 0; k < 8;) {
+          const start = line * cross + k * step, t = this.tiles[start];
+          let n = 1;
+          if (t && t.kind === 'glass' && t.type >= 0) while (k + n < 8 && this.same(start + n * step, t.type)) n++;
+          if (n > 2) add(Array.from({ length: n }, (_, j) => start + j * step), dir);
+          k += n;
+        }
+      }
+    }
+    for (let i = 0; i < 55; i++) {
+      const t = this.tiles[i];
+      if (i % 8 < 7 && t && t.type >= 0 && [1, 8, 9].every(d => this.same(i + d, t.type))) add([i, i + 1, i + 8, i + 9], 's');
+    }
+    const merged = [];
+    for (const g of found) {
+      for (let k = merged.length - 1; k >= 0; k--) {
+        const m = merged[k];
+        if (m.type !== g.type || ![...g.cells].some(c => m.cells.has(c))) continue;
+        m.cells.forEach(c => g.cells.add(c));
+        g.h = Math.max(g.h, m.h); g.v = Math.max(g.v, m.v); g.square ||= m.square;
+        merged.splice(k, 1);
+      }
+      merged.push(g);
+    }
+    for (const g of merged) {
+      g.power = Math.max(g.h, g.v) > 4 ? 'prism' : g.h && g.v ? 'burst' : g.h > 3 ? 'row' : g.v > 3 ? 'col' : g.square ? 'dove' : '';
+    }
+    return merged;
+  }
+
+  movable(i) { const t = this.tiles[i]; return !!t && t.kind === 'glass' && !t.lock; }
+  exchange(a, b) { [this.tiles[a], this.tiles[b]] = [this.tiles[b], this.tiles[a]]; }
+  fuses(a, b) {
+    const p = this.tiles[a].power, q = this.tiles[b].power;
+    return !!(p && q) || p === 'prism' || q === 'prism';
+  }
+  legal(a, b) {
+    if (apart(a, b) !== 1 || !this.movable(a) || !this.movable(b)) return false;
+    if (this.fuses(a, b)) return true;
+    this.exchange(a, b);
+    const ok = this.forms(a) || this.forms(b);
+    this.exchange(a, b);
+    return ok;
+  }
+  legalMoves() {
+    const list = [];
+    for (let i = 0; i < CELLS; i++) {
+      if (i % 8 < 7 && this.legal(i, i + 1)) list.push([i, i + 1]);
+      if (i < 56 && this.legal(i, i + 8)) list.push([i, i + 8]);
+    }
+    return list;
+  }
+  anyMove() { return this.tiles.some((t, i) => t && t.power && !t.lock) || this.legalMoves().length > 0; }
+
+  wanted() {
+    // The colour that helps most: needed, and present on the board.
+    let best = -1, top = -1;
+    for (let c = 0; c < 6; c++) {
+      const here = this.tiles.filter(t => t && t.type === c).length;
+      const v = here ? Math.min(here, this.need[c]) * 10 + here : -1;
+      if (v > top) { top = v; best = c; }
+    }
+    return best;
+  }
+  quarry(struck) {
+    // Where a dove should land.
+    let best = -1, top = -1;
+    this.tiles.forEach((t, i) => {
+      if (!t || struck.has(i)) return;
+      let v = this.rng();
+      for (const j of [i, ...near(i)]) {
+        const u = this.tiles[j];
+        if (!u || struck.has(j)) continue;
+        v += u.kind === 'shade' ? 6 : u.kind === 'frost' ? 4 : u.lock ? 4 : this.soot[j] ? 3 : this.need[u.type] > 0 ? 2.5 : .4;
+      }
+      if (v > top) { top = v; best = i; }
+    });
+    return best;
+  }
+
+  // One wave of clearing. Every cell is struck once; powers caught in it go off in turn.
+  wave(groups, pivots = [], opener = null) {
+    this.chain++;
+    this.bestChain = Math.max(this.bestChain, this.chain);
+    const beat = { k: 'clear', chain: this.chain, out: [], shards: [], spare: [], hurt: [], clean: [], made: [], fx: [], title: '', points: 0 };
+    const struck = new Set(), gone = new Map(), beam = this.beam;
+    const strike = (i, t) => {
+      const tile = this.tiles[i];
+      if (!tile || struck.has(i)) return;
+      struck.add(i);
+      const hurt = what => beat.hurt.push({ i, id: tile.id, t, what });
+      if (tile.lock) { tile.lock = 0; hurt('lock'); return; }
+      if (tile.kind === 'frost' && --tile.hp > 0) { hurt('crack'); return; }
+      gone.set(i, t);
+      if (tile.kind !== 'glass') {
+        if (tile.kind === 'shade') this.shadeHit = true;
+        hurt(tile.kind);
+        this.score += 40; beat.points += 40;
+        return;
+      }
+      if (tile.power) activate(i, tile.power, t);
+    };
+    const line = (i, power, t) => {
+      beat.fx.push({ k: power, i, t });
+      for (let k = 0; k < 8; k++) {
+        const j = power === 'row' ? (i & 56) + k : k * 8 + i % 8;
+        strike(j, t + apart(i, j) * .032);
+      }
+    };
+    const burst = (i, radius, t) => {
+      beat.fx.push({ k: 'burst', i, t, radius });
+      for (let j = 0; j < CELLS; j++) if (apart(i, j) <= radius) strike(j, t + apart(i, j) * .045);
+    };
+    const spectrum = (i, color, t, convert = '') => {
+      const list = [];
+      this.tiles.forEach((u, j) => { if (j !== i && u && u.kind === 'glass' && u.type === color && !struck.has(j)) list.push(j); });
+      list.forEach((j, k) => {
+        const at = t + .12 + k * .035, u = this.tiles[j];
+        beat.fx.push({ k: 'bolt', i, to: j, t: at - .1, color });
+        if (convert && !u.lock && !u.power) u.power = convert === 'line' ? (this.int(2) ? 'row' : 'col') : convert;
+        strike(j, at + (convert ? .25 : 0));
+      });
+      beat.fx.push({ k: 'prism', i, t });
+    };
+    const dove = (i, t, carry = '') => {
+      const to = this.quarry(struck);
+      if (to < 0) return;
+      beat.fx.push({ k: 'dove', i, to, t });
+      const land = t + .5;
+      if (carry === 'burst') burst(to, 2, land);
+      else if (carry) line(to, carry, land);
+      else [to, ...near(to)].forEach(j => strike(j, land));
+    };
+    const activate = (i, power, t) => {
+      if (isLine(power)) line(i, power, t);
+      else if (power === 'burst') burst(i, 2, t);
+      else if (power === 'prism') spectrum(i, this.wanted(), t);
+      else dove(i, t);
+    };
+
+    if (opener) opener({ beat, strike, line, burst, spectrum, dove });
+    for (const g of groups) {
+      const cells = [...g.cells];
+      let at = pivots.find(p => g.cells.has(p));
+      if (at === undefined && g.h && g.v) at = cells.find(c => [1, -1].some(d => g.cells.has(c + d)) && [8, -8].some(d => g.cells.has(c + d)));
+      at ??= cells[cells.length >> 1];
+      if (this.tiles[at].lock) at = cells.find(c => !this.tiles[c].lock);
+      if (g.power && at !== undefined) beat.made.push({ i: at, power: g.power, type: g.type });
+      cells.forEach(c => strike(c, 0));
+      // Matching beside a blocker works it loose; blasts have to reach it.
+      cells.forEach(c => near(c).forEach(j => { const u = this.tiles[j]; if (u && u.kind !== 'glass') strike(j, .06); }));
+    }
+
+    for (const [i, t] of gone) {
+      const tile = this.tiles[i];
+      beat.out.push({ i, id: tile.id, t, color: tile.type, kind: tile.kind });
+      this.tiles[i] = null;
+      if (tile.kind !== 'glass') continue;
+      const points = 10 * this.chain;
+      this.score += points; beat.points += points;
+      if (this.soot[i]) { this.soot[i]--; beat.clean.push({ i, t }); continue; }
+      const inBeam = i % 8 === beam || i % 8 === beam + 1;
+      for (let n = inBeam ? 2 : 1; n > 0; n--) {
+        const pane = tile.type < 0 ? -1 : this.panes.findIndex((p, k) => p.color === tile.type && this.lit[k] < this.coats);
+        if (pane >= 0) {
+          this.lit[pane]++;
+          this.need[tile.type]--;
+          this.score += 25; beat.points += 25;
+          beat.shards.push({ i, t, pane, color: tile.type, twin: n === 2, glow: this.lit[pane] / this.coats });
+        } else {
+          if (this.kiln < KILN_FULL) this.kiln++;
+          beat.spare.push({ i, t, color: Math.max(0, tile.type) });
+        }
+      }
+    }
+    for (const m of beat.made) {
+      const tile = this.tile(m.power === 'prism' ? -1 : m.type, m.power);
+      this.tiles[m.i] = tile;
+      m.id = tile.id;
+      beat.title ||= ({ row: 'Lancet', col: 'Lancet', dove: 'Dove', burst: 'Rosette', prism: 'Prism' })[m.power];
+    }
+    if (this.chain > 1) beat.title = ['', '', 'Glimmer', 'Gleam', 'Radiance', 'Glory'][this.chain] || 'Hallelujah';
+    return beat;
+  }
+
+  fall() {
+    const beat = { k: 'fall', moves: [], fresh: [] };
+    for (let x = 0; x < 8; x++) {
+      const lane = [];
+      for (let y = 7; y >= 0; y--) if (!this.stone[y * 8 + x]) lane.push(y * 8 + x);
+      const kept = lane.map(i => this.tiles[i]).filter(Boolean);
+      lane.forEach((i, k) => {
+        const old = this.tiles[i];
+        if (k < kept.length) {
+          if (old !== kept[k]) beat.moves.push({ id: kept[k].id, to: i });
+          this.tiles[i] = kept[k];
+        } else {
+          this.tiles[i] = this.tile();
+          beat.fresh.push({ tile: { ...this.tiles[i] }, to: i, rise: k - kept.length });
+        }
+      });
+    }
+    return beat;
+  }
+
+  cascade(beats, first) {
+    beats.push(first, this.fall());
+    for (let groups = this.groups(), guard = 0; groups.length && guard < 40; groups = this.groups(), guard++) {
+      beats.push(this.wave(groups), this.fall());
+    }
+  }
+
+  combine(a, b) {
+    // Two powers, or a prism and anything: b is where the pair meets.
+    const s = this.tiles[a], t = this.tiles[b], kinds = [s.power, t.power];
+    const prisms = kinds.filter(p => p === 'prism').length;
+    return this.wave([], [], ({ beat, strike, line, burst, spectrum, dove }) => {
+      if (prisms === 2) {
+        s.power = t.power = '';
+        beat.title = 'Let there be light';
+        beat.fx.push({ k: 'dawn', i: b, t: 0 });
+        for (let j = 0; j < CELLS; j++) strike(j, apart(b, j) * .06);
+        return;
+      }
+      if (prisms) {
+        const at = s.power === 'prism' ? a : b, other = at === a ? t : s, power = other.power;
+        this.tiles[at].power = '';
+        strike(at, 0);
+        beat.title = power ? 'Great Spectrum' : 'Spectrum';
+        spectrum(at, other.type, 0, isLine(power) ? 'line' : power);
+        return;
+      }
+      s.power = t.power = '';
+      const lines = kinds.filter(isLine).length, bursts = kinds.filter(p => p === 'burst').length, doves = 2 - lines - bursts;
+      strike(a, 0); strike(b, 0);
+      if (doves === 2) { beat.title = 'Flight of Doves'; dove(a, 0); dove(b, .08); dove(b, .16); }
+      else if (doves) { beat.title = 'Burning Dove'; dove(b, 0, kinds.find(p => p !== 'dove')); }
+      else if (bursts === 2) { beat.title = 'Great Rose'; burst(b, 4, 0); }
+      else {
+        beat.title = bursts ? 'Great Crossing' : 'Crossing';
+        const x = b % 8, y = b >> 3;
+        for (let k = -bursts; k <= bursts; k++) {
+          if (y + k >= 0 && y + k < 8) line((y + k) * 8 + x, 'row', Math.abs(k) * .05);
+          if (x + k >= 0 && x + k < 8) line(y * 8 + x + k, 'col', Math.abs(k) * .05);
+        }
+      }
+    });
+  }
+
+  // ─── Player actions. Each returns its beats, or null when it is refused. ───
+  swap(a, b) {
+    if (this.over || apart(a, b) !== 1 || !this.movable(a) || !this.movable(b)) return null;
+    if (!this.legal(a, b)) return [{ k: 'bounce', a, b }];
+    this.chain = 0;
+    const beats = [{ k: 'swap', a, b, moves: this.moves - 1 }], fused = this.fuses(a, b);
+    this.exchange(a, b);
+    this.cascade(beats, fused ? this.combine(a, b) : this.wave(this.groups(), [b, a]));
+    return this.settle(beats, true);
+  }
+  fire(i) {
+    const t = this.tiles[i];
+    if (this.over || !t || !t.power || t.lock) return null;
+    this.chain = 0;
+    const beats = [{ k: 'spend', moves: this.moves - 1 }];
+    this.cascade(beats, this.wave([], [], ({ strike }) => strike(i, 0)));
+    return this.settle(beats, true);
+  }
+  flood(i) {
+    const t = this.tiles[i];
+    if (this.over || this.kiln < KILN_FULL || !t || t.type < 0) return null;
+    this.kiln = 0;
+    this.chain = 0;
+    const beats = [];
+    this.cascade(beats, this.wave([], [], ({ beat, strike }) => {
+      beat.title = 'Kiln';
+      beat.fx.push({ k: 'kiln', i, t: 0, color: t.type });
+      const x = i % 8, y = i >> 3;
+      for (let j = 0; j < CELLS; j++) {
+        if (Math.abs(j % 8 - x) > 1 || Math.abs((j >> 3) - y) > 1) continue;
+        const u = this.tiles[j];
+        if (u && u.kind === 'glass' && u.type >= 0) u.type = t.type;
+        strike(j, .16 + apart(i, j) * .05);
+      }
+    }));
+    return this.settle(beats, false);
+  }
+
+  settle(beats, spent) {
+    const shadeHit = this.shadeHit;
+    this.shadeHit = false;
+    if (spent) { this.moves--; this.used++; }
+    if (!this.left) {
+      if (!this.endless) return this.finale(beats);
+      this.roses++;
+      const bonus = Math.max(8, 15 - this.roses);
+      this.moves += bonus;
+      this.score += 500 * this.roses;
+      this.hang(rose(this.roses + 1, this.seed));
+      beats.push({ k: 'window', bonus, moves: this.moves, marred: this.mar().map(i => ({ i, soot: this.soot[i], tile: this.tiles[i] && { ...this.tiles[i] } })) });
+    }
+    if (this.moves <= 0) {
+      this.over = 'lost';
+      beats.push({ k: 'end', won: false });
+      return beats;
+    }
+    if (spent && !shadeHit) this.spread(beats);
+    if (!this.anyMove()) this.shuffle(beats);
+    return beats;
+  }
+  spread(beats) {
+    const edge = [];
+    this.tiles.forEach((t, i) => {
+      if (t && t.kind === 'shade') near(i).forEach(j => { const u = this.tiles[j]; if (u && u.kind === 'glass' && !u.lock && !u.power) edge.push([i, j]); });
+    });
+    if (!edge.length) return;
+    const [from, to] = edge[this.int(edge.length)], old = this.tiles[to].id;
+    this.tiles[to] = this.blocker('shade');
+    beats.push({ k: 'spread', from, to, old, tile: { ...this.tiles[to] } });
+  }
+  mar() {
+    // A vigil grows harder: each new rose arrives with something in the way.
+    const marks = [], count = Math.min(10, 2 + this.roses);
+    for (let k = 0, guard = 0; k < count && guard < 200; guard++) {
+      const i = this.int(CELLS), t = this.tiles[i];
+      if (!t || t.kind !== 'glass' || t.power || t.lock || this.soot[i]) continue;
+      const roll = this.int(Math.min(4, 1 + this.roses));
+      if (roll === 0) this.soot[i] = 1;
+      else if (roll === 1) t.lock = 1;
+      else this.tiles[i] = this.blocker(roll === 2 ? 'frost' : 'shade');
+      marks.push(i);
+      k++;
+    }
+    return marks;
+  }
+  shuffle(beats) {
+    const spots = [];
+    this.tiles.forEach((t, i) => { if (t && t.kind === 'glass' && !t.lock) spots.push(i); });
+    for (let tries = 0; tries < 160; tries++) {
+      for (let k = spots.length - 1; k > 0; k--) this.exchange(spots[k], spots[this.int(k + 1)]);
+      if (tries > 60) spots.forEach(i => { if (!this.tiles[i].power) this.tiles[i].type = this.color(); });
+      if (!this.groups().length && this.anyMove()) break;
+    }
+    if (!this.anyMove() && spots.length) {
+      const i = spots[this.int(spots.length)];
+      Object.assign(this.tiles[i], { type: -1, power: 'prism' });
+    }
+    // A failed search can leave a ready-made match; clearing it is the kindest way out.
+    beats.push({ k: 'shuffle', places: spots.map(i => ({ to: i, tile: { ...this.tiles[i] } })) });
+    if (this.groups().length) { this.chain = 0; this.cascade(beats, this.wave(this.groups())); }
+  }
+  light() {
+    // One candle per window: five more moves, but only one sun for finishing.
+    if (this.over !== 'lost' || this.candle || this.endless) return false;
+    Object.assign(this, { candle: true, over: '', moves: 5 });
+    const beats = [];
+    if (!this.anyMove()) this.shuffle(beats);
+    return true;
+  }
+  finale(beats) {
+    const spare = this.moves;
+    this.over = 'won';
+    this.stars = this.candle ? 1 : spare >= this.budget * .25 ? 3 : spare >= this.budget * .1 ? 2 : 1;
+    beats.push({ k: 'complete', spare });
+    // Unspent daylight goes off as powers.
+    const plain = [];
+    this.tiles.forEach((t, i) => { if (t && t.kind === 'glass' && !t.power && !t.lock) plain.push(i); });
+    const gilt = [];
+    for (let k = 0; k < Math.min(spare, 12) && plain.length; k++) {
+      const [i] = plain.splice(this.int(plain.length), 1);
+      this.tiles[i].power = ['row', 'col', 'burst'][this.int(3)];
+      gilt.push({ i, id: this.tiles[i].id, power: this.tiles[i].power });
+    }
+    this.score += spare * 250;
+    if (gilt.length) beats.push({ k: 'gild', gilt, points: spare * 250 });
+    for (let guard = 0; guard < 6; guard++) {
+      const armed = this.tiles.map((t, i) => t && t.power && !t.lock ? i : -1).filter(i => i >= 0);
+      if (!armed.length) break;
+      this.chain = 0;
+      this.cascade(beats, this.wave([], [], ({ strike }) => armed.forEach((i, k) => strike(i, k * .11))));
+    }
+    beats.push({ k: 'end', won: true, stars: this.stars });
+    return beats;
+  }
+
+  // ─── Advice ───
+  clone() {
+    const g = Object.create(Game.prototype);
+    return Object.assign(g, this, { tiles: this.tiles.map(t => t && { ...t }), soot: [...this.soot], lit: [...this.lit], need: [...this.need], rng: random(7) });
+  }
+  worth(a, b) {
+    const g = this.clone();
+    g.chain = 0;
+    let beat;
+    if (b === undefined) beat = g.wave([], [], ({ strike }) => strike(a, 0));
+    else {
+      const fused = g.fuses(a, b);
+      g.exchange(a, b);
+      beat = fused ? g.combine(a, b) : g.wave(g.groups(), [b, a]);
+    }
+    const forged = { dove: 2.5, row: 3, col: 3, burst: 4.5, prism: 8 };
+    return beat.shards.length * 2 + beat.hurt.length * 1.5 + beat.clean.length + beat.spare.length * .3 +
+      beat.made.reduce((sum, m) => sum + forged[m.power], 0) + (g.left ? 0 : 100);
+  }
+  hint() {
+    let best = null, top = -1;
+    const consider = (move, tax = 0) => { const v = this.worth(...move) - tax; if (v > top) { top = v; best = move; } };
+    this.legalMoves().forEach(m => consider(m));
+    this.tiles.forEach((t, i) => { if (t && t.power && !t.lock) consider([i], 3); });
+    return best;
+  }
+}
+</script>
+<script>
+// ═══ LIGHT ═══  WebGL2: glass is drawn into an HDR "light" buffer, blurred away from the sun into
+// rays, and the stone room is lit by whatever came through.
+const canvas = document.getElementById('glass');
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+
+// ─── Shapes: one set of outlines for the glass, the powers and the HUD icons (−1..1 box) ───
+const disc = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0Z`;
+const spiky = (points, outer, inner, turn = 0) => 'M' + Array.from({ length: points * 2 }, (_, k) => {
+  const a = (turn + k * 180 / points) * Math.PI / 180, r = k % 2 ? inner : outer;
+  return `${(r * Math.cos(a)).toFixed(3)} ${(r * Math.sin(a)).toFixed(3)}`;
+}).join('L') + 'Z';
+const spokes = (count, points) => Array.from({ length: count }, (_, k) => {
+  const a = k * 2 * Math.PI / count, c = Math.cos(a), s = Math.sin(a);
+  return 'M' + points.map(([x, y]) => `${(x * c - y * s).toFixed(3)} ${(x * s + y * c).toFixed(3)}`).join('L') + 'Z';
+}).join('');
+const SHAPES = [
+  disc(-.38, 0, .46) + disc(.38, 0, .46) + disc(0, -.38, .46) + disc(0, .38, .46),           // ruby quatrefoil
+  spiky(8, .94, .58),                                                                         // amber star
+  'M0 -.94C.8 -.4 .8 .4 0 .94C-.8 .4 -.8 -.4 0 -.94Z',                                        // emerald mandorla
+  disc(0, 0, .77),                                                                            // azure roundel
+  'M0 -.9L.8 0L0 .9L-.8 0Z',                                                                  // violet lozenge
+  'M-.7 -.74H.7V.05C.7 .5 .3 .74 0 .9C-.3 .74 -.7 .5 -.7 .05Z',                               // opal shield
+  spiky(12, .84, .8),                                                                         // prism
+  'M-.96 0L-.56 -.3V-.12H.56V-.3L.96 0L.56 .3V.12H-.56V.3Z',                                  // lancet
+  spokes(8, [[.24, 0], [.46, -.15], [.72, -.17], [.94, 0], [.72, .17], [.46, .15]]) + disc(0, 0, .17), // rosette
+  'M-.92 .14C-.6 .1 -.4 .02 -.22 -.1C-.42 -.36 -.42 -.66 -.24 -.94C.04 -.72 .2 -.5 .24 -.24C.36 -.34 .56 -.36 .66 -.22L.92 -.12L.68 -.02C.62 .3 .3 .5 -.04 .46C-.3 .7 -.6 .74 -.86 .62C-.66 .5 -.54 .4 -.5 .28C-.66 .28 -.8 .24 -.92 .14Z', // dove
+  'M-.95 -.78L-.78 -.95L0 -.17L.78 -.95L.95 -.78L.17 0L.95 .78L.78 .95L0 .17L-.78 .95L-.95 .78L-.17 0Z' + disc(0, 0, .27), // lead
+  spiky(12, .95, .64) + disc(0, 0, .5),                                                       // sun
+  spokes(6, [[0, -.07], [.4, -.07], [.62, -.32], [.72, -.24], [.54, -.07], [.95, -.07], [.95, .07], [.54, .07], [.72, .24], [.62, .32], [.4, .07], [0, .07]]), // frost
+];
+const GLYPH = { prism: 6, arrow: 7, rosette: 8, dove: 9, lead: 10, sun: 11, frost: 12 };
+const POWER_CODE = { '': 0, row: 1, col: 2, burst: 3, dove: 4, prism: 5 };
+
+// Linear-light glass colours, and their HUD equivalents.
+const PALETTE = [[1, .018, .035], [1, .42, .012], [.02, .56, .1], [.012, .24, 1], [.4, .035, .86], [.74, .73, .68]];
+const INK = ['#ff4a55', '#ffc13d', '#41d67c', '#4a9dff', '#b777ff', '#f3efe2'];
+
+const HEAD = `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec4 uView;      // visible rectangle in stage units
+uniform vec4 uSun;       // x, y, strength, time
+uniform vec3 uPal[6];
+float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+float lum(vec3 c){ return dot(c,vec3(.3,.5,.2)); }
+`;
+const FULLSCREEN = `#version 300 es
+out vec2 uv;
+void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); uv=p; gl_Position=vec4(p*2.-1.,0,1); }`;
+const NOISE = `
+uniform sampler2D uNoise;
+float fbm(vec2 p){ return texture(uNoise,p).r*.5+texture(uNoise,p*2.03+.17).g*.27+texture(uNoise,p*4.1+.4).b*.15+texture(uNoise,p*8.3).a*.08; }
+`;
+const STAGE = `vec2 stage(vec2 uv){ return uView.xy+vec2(uv.x,1.-uv.y)*uView.zw; }`;
+
+const SKY_FS = HEAD + NOISE + STAGE + `
+in vec2 uv; out vec4 o;
+uniform vec3 uTop,uLow,uGlow; uniform vec3 uAir; // cloud, stars, flash
+void main(){
+  vec2 p=stage(uv); float t=uSun.w;
+  vec3 c=mix(uTop,uLow,smoothstep(-.05,.95,p.y/720.));
+  float f=fbm(p*vec2(.0005,.0011)+vec2(t*.0014,0.));
+  c=mix(c,mix(uLow,vec3(lum(uLow))*1.1,.5)*(.55+f),smoothstep(.42,.72,f)*uAir.x);
+  vec2 g=floor(p/7.); float h=hash(g);
+  c+=vec3(.8,.9,1.)*step(.985,h)*uAir.y*(.5+.5*sin(t*2.+h*900.));
+  float r=length(p-uSun.xy);
+  c+=uGlow*uSun.z*(exp(-r*r/3600.)*2.6+exp(-r/170.)*.75+exp(-r/520.)*.35);
+  o=vec4(c*(1.+uAir.z),1);
+}`;
+
+const OPENING = `
+uniform vec4 uOpen[24]; uniform int uKind[24]; uniform int uOpens; uniform int uHoles[8]; uniform vec3 uBoard;
+float boxd(vec2 p,vec2 h){ vec2 q=abs(p)-h; return length(max(q,0.))+min(max(q.x,q.y),0.); }
+float lancet(vec2 p,vec4 r){ // equilateral pointed arch in the rectangle r
+  p-=r.xy; float hw=r.z*.5, spring=hw*1.7320508; p.x=abs(p.x-hw);
+  float base=p.y-r.w;
+  float d=p.y<spring?length(vec2(p.x+hw,p.y-spring))-r.z:p.x-hw;
+  return p.y>spring&&base>0.&&d>0.?length(vec2(d,base)):max(d,base);
+}
+float arch(vec2 p,vec4 r){ // broad window with a shallow crown
+  p-=r.xy; p.x-=r.z*.5; float R=r.z*.92, rise=R-sqrt(R*R-r.z*r.z*.25);
+  return max(max(abs(p.x)-r.z*.5,p.y-r.w),p.y<rise?length(p-vec2(0,R))-R:-1e4);
+}
+float openings(vec2 p){
+  float d=1e4;
+  for(int i=0;i<uOpens;i++){ vec4 r=uOpen[i];
+    d=min(d,uKind[i]==1?lancet(p,r):uKind[i]==2?arch(p,r):boxd(p-r.xy-r.zw*.5,r.zw*.5)); }
+  float hole=1e4;
+  for(int y=0;y<8;y++) if(uHoles[y]!=0) for(int x=0;x<8;x++) if((uHoles[y]>>x&1)==1)
+    hole=min(hole,boxd(p-uBoard.xy-(vec2(x,y)+.5)*uBoard.z,vec2(uBoard.z*.5+.5)));
+  return max(d,-hole);
+}`;
+const WALL_FS = HEAD + NOISE + STAGE + OPENING + `
+in vec2 uv; out vec4 o;
+uniform float uSmall;
+float relief(vec2 p,out float tone){
+  float d=openings(p)/uSmall;
+  float row=floor(p.y/62.), shift=hash(vec2(row,3.))*150.;
+  float w=118.+hash(vec2(row,9.))*46.; vec2 b=vec2(mod(p.x+shift,w),mod(p.y,62.));
+  float id=hash(vec2(floor((p.x+shift)/w),row));
+  float e=min(min(b.x,w-b.x),min(b.y,62.-b.y))+(fbm(p*.012)-.5)*3.;
+  float h=smoothstep(.4,4.,e)*2.2;
+  float grit=fbm(p*.0042+id)*5.+fbm(p*.013)*1.;
+  float pits=smoothstep(.62,.7,texture(uNoise,p*.011+id).g)*1.2;
+  tone=.78+id*.26-(1.-smoothstep(.2,3.4,e))*.34+(fbm(p*.0031)-.5)*.5-pits*.12;
+  // Moulded frame: a splay, a roll and a fillet around every opening.
+  float frame=1.-smoothstep(35.,38.,d);
+  float prof=smoothstep(0.,13.,d)*7.+exp(-pow((d-21.)/4.6,2.))*6.5+smoothstep(27.,30.,d)*3.;
+  tone=mix(tone,.98+(fbm(p*.006)-.5)*.35-exp(-pow((d-14.5)/1.8,2.))*.4-exp(-pow((d-27.)/1.5,2.))*.35-exp(-pow((d-37.)/2.,2.))*.4,frame);
+  return mix(h+grit-pits+9.,prof+grit*.4,frame);
+}
+void main(){
+  vec2 p=stage(uv); float tone,x,px=.8;
+  float h=relief(p,tone); vec2 g=vec2(relief(p+vec2(px,0),x)-h,relief(p+vec2(0,px),x)-h)/px;
+  vec3 n=normalize(vec3(-g*.5,1.));
+  float d=openings(p), aa=fwidth(p.x);
+  o=vec4(n.xy*.5+.5,clamp(tone*.6,0.,1.),smoothstep(aa,-aa,d));
+}`;
+
+// ─── Everything that moves: one instanced quad, many materials ───
+const QUAD_VS = `#version 300 es
+layout(location=0) in vec4 iBox; layout(location=1) in vec4 iWhat; layout(location=2) in vec4 iMore; layout(location=3) in vec4 iTint;
+uniform vec4 uView; out vec2 p; out vec2 at; flat out ivec2 kind; flat out vec2 spin; flat out vec4 more; flat out vec4 tint; flat out vec2 half_;
+void main(){
+  vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; p=c;
+  vec2 q=c*iBox.zw; float s=sin(iWhat.z),k=cos(iWhat.z);
+  at=iBox.xy+vec2(q.x*k-q.y*s,q.x*s+q.y*k);
+  kind=ivec2(iWhat.xy+.5); spin=vec2(iWhat.z,iWhat.w); more=iMore; tint=iTint; half_=iBox.zw;
+  vec2 n=(at-uView.xy)/uView.zw*2.-1.; gl_Position=vec4(n.x,-n.y,0,1);
+}`;
+const QUAD_FS = HEAD + NOISE + `
+in vec2 p; in vec2 at; flat in ivec2 kind; flat in vec2 spin; flat in vec4 more; flat in vec4 tint; flat in vec2 half_;
+uniform sampler2D uSdf,uSky; uniform vec4 uBeam; // centre x, half width, strength, top
+out vec4 o;
+float sd(int g,vec2 q){ q=clamp(q/1.15*.5+.5,.012,.988); return (texture(uSdf,(vec2(g&3,g>>2)+q)*.25).r-.5)*1.15; }
+vec3 sky(vec2 q){ vec2 u=(q-uView.xy)/uView.zw; vec3 c=texture(uSky,vec2(u.x,1.-u.y)).rgb; float l=lum(c); return mix(vec3(l),c,.3)/(1.+l*.22); }
+float beam(float x){ return smoothstep(uBeam.y+10.,uBeam.y-10.,abs(x-uBeam.x))*uBeam.z; }
+vec3 rainbow(float a){ return .5+.5*cos(6.2832*(a+vec3(0,.33,.67))); }
+void glyph(int g,vec2 q,float grow,vec3 c,inout vec3 col){
+  float d=sd(g,q), aa=fwidth(q.x)*.9;
+  col*=1.-.82*smoothstep(-.085-aa,-.045+aa,d+grow);
+  col=mix(col,c,smoothstep(-aa,aa,d+grow));
+}
+void pane(){
+  int type=kind.y; float power=more.x, flash=more.y, seed=more.z; float aa=fwidth(p.x);
+  vec2 bq=abs(p)-.82; float rim=.955-(length(max(bq,0.))+min(max(bq.x,bq.y),0.)+.82);
+  float a=1.;
+  float d=sd(type,p); vec2 e=vec2(.035,0);
+  vec2 g=vec2(sd(type,p+e.xy)-sd(type,p-e.xy),sd(type,p+e.yx)-sd(type,p-e.yx))/.07;
+  float edge=clamp(d/.4,0.,1.), slope=1.-edge; vec2 n=-g*slope*slope;
+  vec4 nz=texture(uNoise,p*.09+seed*7.3), nf=texture(uNoise,p*.31+seed*3.1);
+  vec2 wob=(nz.xy-.5)*.9+(nf.xy-.5)*.35;
+  vec3 light=sky(at+(n*26.+wob*22.))*1.1+.2;
+  float lit=beam(at.x);
+  vec2 toSun=normalize(uSun.xy-at+vec2(.01));
+  float caustic=pow(max(dot(n,-toSun),0.),1.5)*1.5*smoothstep(.02,.12,d);
+  float shine=pow(max(dot(normalize(vec3(n*1.3+wob*.25,1.)),normalize(vec3(-.45,-.62,.72))),0.),42.);
+  vec3 pal=type<6?uPal[type]:vec3(.9);
+  vec3 core=pow(pal,vec3(.78+slope*1.))*light*(.62+caustic+nz.z*.42+nf.y*.2);
+  core*=1.-.5*smoothstep(.022,.0,abs(d-.17)-.006)*(type==6?0.:1.);          // painted contour
+  core+=mix(vec3(1),pal,.35)*shine*.75;
+  // Ground glass behind the figure: same colour, deeper, diapered.
+  vec2 dq=vec2(p.x+p.y,p.x-p.y)*3.4; float diaper=smoothstep(.09,.03,abs(fract(dq.x)-.5))+smoothstep(.09,.03,abs(fract(dq.y)-.5));
+  vec3 ground=(type==5?vec3(.13,.17,.26):pow(pal,vec3(1.05))*.2+vec3(.004))*light*(.75+nz.w*.6)*(1.-.4*min(diaper,1.));
+  if(type==6){
+    float ang=atan(p.y,p.x)/6.2832; float r=length(p);
+    vec3 sp=rainbow(ang+r*.35-uSun.w*.12); float facet=abs(fract(ang*12.+.5*step(.42,r))-.5)*2.;
+    core=mix(vec3(1.5),pow(sp,vec3(1.6))*2.,smoothstep(.08,.36,r))*(.62+.5*facet)*(.8+lum(light)*.35)+shine;
+    ground=pow(rainbow(ang+.5-uSun.w*.12),vec3(2.))*.22;
+  }
+  vec3 metal=vec3(.018,.019,.023)+vec3(.12,.12,.13)*pow(max(0.,1.-abs(d-.012)/.028),2.)*.35;
+  vec3 col=mix(ground,metal,smoothstep(-.05-aa,-.05+aa,d));
+  col=mix(col,core,smoothstep(.028-aa,.028+aa,d));
+  float came=max(abs(p.x),abs(p.y)); vec3 lead=vec3(.012,.012,.015)+vec3(.075,.078,.085)*exp(-pow((came-.965)/.018,2.));
+  col*=.62+.38*smoothstep(.02,.3,rim);
+  col=mix(lead,col,smoothstep(.03-aa,.03+aa,rim));
+  col*=.82+lit*.95;
+  if(power>.5&&power<4.5){
+    float pulse=.85+.15*sin(uSun.w*4.+seed*40.); vec3 hot=vec3(2.3,2.05,1.5)*pulse;
+    float ring=exp(-pow((rim-.13)/.05,2.)); col+=pal*ring*1.3*pulse+hot*ring*.22;
+    if(power<2.5){ vec2 q=power<1.5?p:p.yx; float run=.75+.6*exp(-pow((fract(uSun.w*.7+seed)*3.-1.5-q.x)/.22,2.)); glyph(7,q*1.06,0.,hot*run,col); }
+    else if(power<3.5){ float s=sin(uSun.w*.5),k=cos(uSun.w*.5); glyph(8,mat2(k,s,-s,k)*p*1.12,0.,hot,col); }
+    else glyph(9,p*1.12+vec2(0,.05*sin(uSun.w*2.6+seed*9.)),.0,hot*1.05,col);
+  }
+  if(more.w>.5){ // leaded shut
+    float l=sd(10,p*1.02), hi=sd(10,p*1.02-vec2(.02,.035));
+    col=mix(col,vec3(.05,.052,.06)+vec3(.34,.35,.38)*smoothstep(.0,.09,l)*smoothstep(.13,.04,hi),smoothstep(-aa,aa,l));
+    col*=1.-.55*smoothstep(-.09,0.,l)*step(l,0.);
+  }
+  col+=mix(vec3(1),pal,.4)*flash*2.6;
+  o=vec4(col*a,a)*spin.y;
+}
+void main(){
+  int m=kind.x; float r=length(p), aa=fwidth(p.x);
+  if(m==0){ pane(); return; }
+  if(m==1){ // frost
+    float a=smoothstep(.95+aa,.95-aa,max(abs(p.x),abs(p.y))); vec4 z=texture(uNoise,p*.13+more.z*5.), y=texture(uNoise,p*.4+more.z);
+    float vein=smoothstep(.05,.0,abs(z.x-.5))*.6+smoothstep(.04,0.,abs(y.y-.5))*.4;
+    float b=1.-max(abs(p.x),abs(p.y)); float thick=more.x>1.5?1.:0.;
+    vec3 c=mix(vec3(.16,.36,.62),vec3(.5,.74,.95),z.z*.7+smoothstep(.3,.02,b)*.6+thick*.22)*(.62+.45*lum(sky(at+(z.xy-.5)*60.)));
+    c+=vec3(.55,.75,.9)*vein*(.5+thick*.5); c*=.72+beam(at.x)*.4;
+    float s=sd(12,p*1.1); c=mix(c,vec3(1.25,1.4,1.5),smoothstep(-aa,aa,s)*(.65+.35*thick)); c*=1.-.45*smoothstep(-.07,-.01,s)*step(s,0.);
+    if(thick>.5) c+=vec3(.8,.95,1.1)*smoothstep(.05,.0,abs(b-.17)-.02);
+    c*=smoothstep(.04,.1,b)*.9+.1; o=vec4((c+more.y*2.)*a,a)*spin.y; return;
+  }
+  if(m==2){ // shade: a patch of dark that looks back
+    float t=uSun.w; vec4 z=texture(uNoise,p*.017+vec2(more.z,t*.006)), y=texture(uNoise,p*.034-vec2(t*.011,more.z));
+    float a=smoothstep(1.,.985,max(abs(p.x),abs(p.y))/.9), smoke=smoothstep(.35,.8,z.x*.6+y.y*.5);
+    vec3 c=vec3(.008,.004,.016)+vec3(.17,.06,.34)*smoke*smoothstep(1.05,.5,r);
+    float blink=smoothstep(.0,.06,abs(fract(t*.19+more.z)-.5)-.012);
+    vec2 q=vec2(abs(p.x)-.27,p.y+.06); float eye=length(q*vec2(1.,.75/max(blink,.08)))-.12;
+    c+=vec3(1.5,.75,2.4)*smoothstep(.03,-.03,eye)+vec3(.4,.12,.7)*exp(-max(eye,0.)*9.)*.5;
+    c=mix(c,vec3(.02,0,.05),smoothstep(.02,-.02,length(q-vec2(0,.01))-.045)); o=vec4((c+more.y*vec3(1.2,.8,2.))*a,a)*spin.y; return;
+  }
+  if(m==3){ // soot on the cell
+    vec4 z=texture(uNoise,at*.0031), y=texture(uNoise,at*.012);
+    float b=max(abs(p.x),abs(p.y)); float cover=smoothstep(.3,.62,z.x*.6+y.y*.5+(more.x>1.5?.3:.02)+b*.16)*smoothstep(1.,.9,b);
+    float a=cover*(more.x>1.5?.8:.56); o=vec4(vec3(.035,.026,.02)*a*(.6+y.z),a)*spin.y; return;
+  }
+  if(m==4){ o=vec4(tint.rgb*pow(max(0.,1.-r),2.2)*spin.y,0); return; }             // soft glow
+  if(m==5){ float y=1.-abs(p.y),x=smoothstep(1.,more.x,abs(p.x)); o=vec4((tint.rgb*y*y*y+vec3(1.1)*pow(y,14.))*x*spin.y,0); return; } // streak
+  if(m==6){ float w=more.x; o=vec4(tint.rgb*smoothstep(w,0.,abs(r-1.+w))*spin.y,0); return; } // ring
+  if(m==7){ // a splinter of glass
+    float d=min(min(p.y+.72,.62-p.x*.9-p.y*.62),.62+p.x*.9-p.y*.62); float a=smoothstep(0.,.12,d);
+    vec3 c=tint.rgb*(.7+.9*smoothstep(.3,.0,d)); o=vec4(c*a,a*.6)*spin.y; return;
+  }
+  if(m==8){ float d=sd(kind.y,p*1.1); o=vec4(tint.rgb*(smoothstep(-aa,aa,d)+exp(min(d,0.)*9.)*more.x),smoothstep(-.08,-.04,d)*more.y)*spin.y; return; } // glyph
+  if(m==9){ // cursor frame
+    vec2 q=abs(p); float b=max(q.x,q.y), f=smoothstep(.055,.03,abs(b-.93)); f*=mix(smoothstep(.42,.5,min(q.x,q.y)),1.,more.x);
+    o=vec4(tint.rgb*(f+exp(-abs(b-.93)*16.)*.35),f*.9)*spin.y; return;
+  }
+  if(m==10){ // the sunbeam itself
+    float x=abs(p.x), n=texture(uNoise,vec2(p.x*.12+uSun.w*.004,p.y*.05-uSun.w*.006)).x;
+    o=vec4(tint.rgb*(smoothstep(1.,.84,x)*(.35+n*.8)+smoothstep(.035,.0,abs(x-.95))*.8)*spin.y,0); return;
+  }
+  o=vec4(tint.rgb,1.)*spin.y;
+}`;
+
+const WINDOW_FS = HEAD + NOISE + `
+in vec2 p; in vec2 at; flat in ivec2 kind; flat in vec2 spin; flat in vec4 more; flat in vec2 half_;
+uniform sampler2D uPic,uPanes,uSky; out vec4 o;
+void main(){
+  vec2 uv=p*.5+.5; ivec2 size=textureSize(uPic,0); vec4 t=texture(uPic,uv);
+  int id=int(texelFetch(uPic,min(ivec2(uv*vec2(size)),size-1),0).r*255.+.5);
+  vec4 q=texelFetch(uPanes,ivec2(id,kind.y),0); int c=int(q.b*255.+.5); float shade=q.a*2., lit=q.r, flash=q.g;
+  float h=hash(vec2(id,3.7)); vec4 z=texture(uNoise,at*.0021+h*3.), y=texture(uNoise,at*vec2(.009,.004)+h);
+  vec2 u=(at+(z.xy-.5)*70.-uView.xy)/uView.zw; vec3 s=texture(uSky,vec2(u.x,1.-u.y)).rgb; float l=lum(s); s=mix(vec3(l),s,.22)/(1.+l*.25)*.8+.42;
+  s*=.5+1.05*exp(-length(at-uSun.xy)/(uView.w*.42)); // brightest where the sun stands behind it
+  vec3 pal=pow(uPal[min(c,5)],vec3(.94+(h-.5)*.3));
+  if(c==5) pal*=vec3(1.,.97,.9);
+  float edge=t.g*4.; // stage-independent distance to the lead, in picture units
+  vec4 st=texture(uNoise,at*vec2(.016,.0022)+h*7.);
+  vec3 glass=pal*shade*(.5+h*.42+z.z*.5+(st.x-.5)*.75+(y.y-.5)*.3);
+  float dim=.075+.06*smoothstep(0.,1.6,edge);
+  vec3 col=glass*s*(dim+lit*(1.05*more.x)*(.55+.6*smoothstep(.3,3.4,edge)))+vec3(.012,.014,.02)*(1.-lit);
+  col+=mix(vec3(1),pal,.8)*flash*1.25;
+  col*=1.-t.b*.93;
+  float w=more.y; // lead width
+  float seam=smoothstep(w,w*1.7,edge);
+  col=mix(vec3(.012,.013,.016)+vec3(.05)*smoothstep(w,0.,edge)*.4,col,seam);
+  o=vec4(col*step(.5,t.a),1)*spin.y; // the wall mask trims it to the opening
+}`;
+
+const COPY_FS = `#version 300 es
+precision highp float; in vec2 uv; out vec4 o; uniform sampler2D uTex; uniform vec2 uStep; uniform float uFloor;
+void main(){ vec3 c=vec3(0); for(int y=-1;y<=1;y+=2) for(int x=-1;x<=1;x+=2) c+=min(texture(uTex,uv+vec2(x,y)*uStep).rgb,vec3(5.)); c*=.25; o=vec4(max(c-uFloor,0.),1); }`;
+const BLUR_FS = `#version 300 es
+precision highp float; in vec2 uv; out vec4 o; uniform sampler2D uTex; uniform vec2 uStep;
+void main(){ vec3 c=texture(uTex,uv).rgb*.1964; float w[4]=float[](.1748,.1210,.0656,.0405);
+  for(int i=0;i<4;i++){ vec2 d=uStep*(float(i)+1.)*1.35; c+=(texture(uTex,uv+d).rgb+texture(uTex,uv-d).rgb)*w[i]; } o=vec4(c,1); }`;
+const RAYS_FS = `#version 300 es
+precision highp float; in vec2 uv; out vec4 o; uniform sampler2D uTex; uniform vec2 uFrom; uniform float uReach;
+void main(){ vec2 d=(uFrom-uv)*uReach/14.; vec3 c=vec3(0); float w=1.,n=0.; for(int i=0;i<14;i++){ c+=texture(uTex,uv+d*float(i)).rgb*w; n+=w; w*=.93; } o=vec4(c/n,1); }`;
+const FINAL_FS = HEAD + STAGE + `
+in vec2 uv; out vec4 o; uniform sampler2D uLight,uWall,uRays,uBloom,uWide; uniform vec4 uMix; uniform vec3 uRoom; uniform float uDim; uniform vec2 uPx;
+float mote(vec2 p,float s,float t){ p/=s; p+=vec2(sin(t*.13+p.y*.3)*.4,-t*.1); vec2 g=floor(p),f=fract(p)-.5; float h=hash(g);
+  vec2 c=(vec2(hash(g+3.1),hash(g+7.7))-.5)*.7; return smoothstep(.055,.0,length(f-c))*step(.6,h)*(.5+.5*sin(t*(.6+h)+h*40.)); }
+void main(){
+  vec4 L=texture(uLight,uv), w=texture(uWall,uv); vec3 ray=texture(uRays,uv).rgb, bloom=texture(uBloom,uv).rgb, wide=texture(uWide,uv).rgb;
+  vec2 p=stage(uv), n=w.rg*2.-1.; n.y=-n.y; vec2 e=vec2(.03,0);
+  vec2 g=vec2(lum(texture(uWide,uv+e.xy).rgb)-lum(texture(uWide,uv-e.xy).rgb),lum(texture(uWide,uv+e.yx).rgb)-lum(texture(uWide,uv-e.yx).rgb));
+  g=g/(length(g)+.05);
+  float rake=clamp(1.+dot(n,g)*2.4,0.,3.2), top=clamp(1.+dot(n,vec2(-.4,.75))*1.5,.1,2.4);
+  vec3 stone=vec3(1.,.9,.76)*pow(w.b/.6,1.35);
+  vec3 wall=stone*(uRoom*top*.62+wide*rake*.62+ray*rake*uMix.x*.8+bloom*.2);
+  float inside=L.a*w.a;
+  vec3 c=wall*(1.-L.a)+L.rgb;
+  c+=ray*uMix.x*mix(.2,uMix.y,inside)+bloom*uMix.z*mix(.5,.32,inside);
+  float m=mote(p,46.,uSun.w)+mote(p+90.,27.,uSun.w*1.3)*.6; c+=m*(ray*1.6+wide*.7)*(1.-inside);
+  float v=length((uv-.5)*vec2(1.05,.95)); c*=1.-smoothstep(.42,.95,v)*.55;
+  c=mix(c,vec3(1.5,1.28,.95),uMix.w)*uDim;
+  c*=1.5; float lm=lum(c); vec3 film=1.-exp(-c), hue=c*(1.-exp(-lm))/max(lm,1e-4); // half filmic, half hue-true, so bright glass keeps its colour
+  c=pow(clamp(mix(film,min(hue,1.),.35),0.,1.),vec3(1./2.2)); c=mix(c,c*c*(3.-2.*c),.35); c+=(hash(gl_FragCoord.xy+fract(uSun.w)*61.)-.5)*.018;
+  o=vec4(c,1);
+}`;
+const MASK_FS = `#version 300 es
+precision highp float; in vec2 uv; out vec4 o; uniform sampler2D uWall; void main(){ o=vec4(texture(uWall,uv).a); }`;
+const BACK_FS = HEAD + `in vec2 uv; out vec4 o; uniform sampler2D uSky; void main(){ vec3 c=texture(uSky,uv).rgb; o=vec4(c*.8/(1.+.55*lum(c)),1); }`;
+
+let P, T, vao, instanceBuffer, view = [0, 0, 1280, 720], pixel = [1280, 720], quality = 1;
+const MAX_QUADS = 3000, quads = new Float32Array(MAX_QUADS * 16);
+let quadCount = 0;
+function quad(mode, type, x, y, hw, hh, { turn = 0, alpha = 1, a = 0, b = 0, c = 0, d = 0, tint = [1, 1, 1] } = {}) {
+  if (quadCount >= MAX_QUADS) return;
+  quads.set([x, y, hw, hh, mode, type, turn, alpha, a, b, c, d, tint[0], tint[1], tint[2], 1], quadCount++ * 16);
+}
+
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [type, source] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, source);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p, s);
+  }
+  gl.linkProgram(p);
+  const at = {};
+  for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) - 1; i >= 0; i--) {
+    const { name } = gl.getActiveUniform(p, i);
+    at[name.replace('[0]', '')] = gl.getUniformLocation(p, name);
+  }
+  return { p, at };
+}
+function texture(filter, wrap = gl.CLAMP_TO_EDGE) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter === gl.NEAREST ? filter : gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+  return t;
+}
+let halfFloat = true;
+function target(old, w, h, float = true) {
+  if (old) { gl.deleteTexture(old.t); gl.deleteFramebuffer(old.f); }
+  const t = texture(gl.LINEAR), f = gl.createFramebuffer();
+  if (float && halfFloat) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+  else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  return { t, f, w, h };
+}
+function use(prog, to, textures = {}) {
+  gl.useProgram(prog.p);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, to ? to.f : null);
+  gl.viewport(0, 0, to ? to.w : pixel[0], to ? to.h : pixel[1]);
+  Object.entries(textures).forEach(([name, t], k) => {
+    gl.activeTexture(gl.TEXTURE0 + k);
+    gl.bindTexture(gl.TEXTURE_2D, t.t || t);
+    gl.uniform1i(prog.at[name], k);
+  });
+  if (prog.at.uView) gl.uniform4fv(prog.at.uView, view);
+  if (prog.at.uPal) gl.uniform3fv(prog.at.uPal, PALETTE.flat());
+  return prog.at;
+}
+const fill = () => { gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+
+function initLight() {
+  halfFloat = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+  P = {
+    sky: program(FULLSCREEN, SKY_FS), wall: program(FULLSCREEN, WALL_FS), quad: program(QUAD_VS, QUAD_FS), window: program(QUAD_VS, WINDOW_FS),
+    copy: program(FULLSCREEN, COPY_FS), blur: program(FULLSCREEN, BLUR_FS), rays: program(FULLSCREEN, RAYS_FS), final: program(FULLSCREEN, FINAL_FS),
+    mask: program(FULLSCREEN, MASK_FS), back: program(FULLSCREEN, BACK_FS),
+  };
+  T = {};
+  // Smooth tiling noise, four octave seeds in one texture.
+  const n = 256, rng = random(77), data = new Uint8Array(n * n * 4);
+  for (let c = 0; c < 4; c++) {
+    const coarse = Float32Array.from({ length: 64 * 64 }, rng);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const fx = x / 4, fy = y / 4, ix = fx | 0, iy = fy | 0, s = t => t * t * (3 - 2 * t), u = s(fx - ix), v = s(fy - iy);
+      const g = (a, b) => coarse[(b & 63) * 64 + (a & 63)];
+      data[(y * n + x) * 4 + c] = 255 * ((g(ix, iy) * (1 - u) + g(ix + 1, iy) * u) * (1 - v) + (g(ix, iy + 1) * (1 - u) + g(ix + 1, iy + 1) * u) * v);
+    }
+  }
+  T.noise = texture(gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  T.sdf = texture(gl.LINEAR);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 640, 640, 0, gl.RED, gl.UNSIGNED_BYTE, shapeAtlas());
+  T.panes = texture(gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 24, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  instanceBuffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer);
+  gl.bufferData(gl.ARRAY_BUFFER, quads.byteLength, gl.DYNAMIC_DRAW);
+  for (let k = 0; k < 4; k++) {
+    gl.enableVertexAttribArray(k);
+    gl.vertexAttribPointer(k, 4, gl.FLOAT, false, 64, k * 16);
+    gl.vertexAttribDivisor(k, 1);
+  }
+  gl.bindVertexArray(null);
+}
+
+// Signed distance fields for every shape, from the same outlines the HUD uses.
+let atlasCache;
+function shapeAtlas() {
+  if (atlasCache) return atlasCache;
+  const cell = 160, up = 2, big = cell * up, out = new Uint8Array(640 * 640), c = document.createElement('canvas');
+  c.width = c.height = big;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  SHAPES.forEach((d, k) => {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, big, big);
+    ctx.setTransform(big / 2.3, 0, 0, big / 2.3, big / 2, big / 2);
+    ctx.fill(new Path2D(d));
+    const px = ctx.getImageData(0, 0, big, big).data, inside = new Uint8Array(big * big);
+    for (let i = 0; i < inside.length; i++) inside[i] = px[i * 4 + 3] > 127 ? 1 : 0;
+    const din = distance(inside, big, 0), dout = distance(inside, big, 1);
+    for (let y = 0; y < cell; y++) for (let x = 0; x < cell; x++) {
+      const i = (y * up) * big + x * up, v = (din[i] - dout[i]) / big * 2;
+      out[((k >> 2) * cell + y) * 640 + (k & 3) * cell + x] = Math.max(0, Math.min(255, (v + .5) * 255));
+    }
+  });
+  return atlasCache = out;
+}
+// Exact Euclidean distance to the nearest cell holding `value` (Felzenszwalb & Huttenlocher).
+function distance(grid, n, value) {
+  const f = new Float64Array(n * n), line = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
+  for (let i = 0; i < f.length; i++) f[i] = grid[i] === value ? 0 : 1e9;
+  const pass = (start, step) => {
+    let k = 0;
+    v[0] = 0; z[0] = -Infinity; z[1] = Infinity;
+    for (let q = 0; q < n; q++) line[q] = f[start + q * step];
+    for (let q = 1; q < n; q++) {
+      let s;
+      while ((s = (line[q] + q * q - line[v[k]] - v[k] * v[k]) / (2 * q - 2 * v[k])) <= z[k]) k--;
+      v[++k] = q; z[k] = s; z[k + 1] = Infinity;
+    }
+    k = 0;
+    for (let q = 0; q < n; q++) {
+      while (z[k + 1] < q) k++;
+      f[start + q * step] = (q - v[k]) ** 2 + line[v[k]];
+    }
+  };
+  for (let x = 0; x < n; x++) pass(x, n);
+  for (let y = 0; y < n; y++) pass(y * n, 1);
+  return f.map(Math.sqrt);
+}
+
+function sizeLight(cssW, cssH, dpr) {
+  const w = Math.max(2, Math.round(cssW * dpr * quality)), h = Math.max(2, Math.round(cssH * dpr * quality));
+  canvas.width = w; canvas.height = h; pixel = [w, h];
+  const q = [Math.ceil(w / 4), Math.ceil(h / 4)], e = [Math.ceil(w / 16), Math.ceil(h / 16)];
+  T.light = target(T.light, w, h);
+  T.wall = target(T.wall, w, h, false);
+  T.sky = target(T.sky, 320, 180);
+  for (const k of ['small', 'raysA', 'raysB', 'bloomA', 'bloomB']) T[k] = target(T[k], ...q);
+  for (const k of ['wideA', 'wideB']) T[k] = target(T[k], ...e);
+}
+
+function bakeWall(scene) {
+  const at = use(P.wall, T.wall, { uNoise: T.noise });
+  gl.disable(gl.BLEND);
+  const o = scene.openings;
+  gl.uniform4fv(at.uOpen, o.flatMap(r => [r.x, r.y, r.w, r.h]));
+  gl.uniform1iv(at.uKind, o.map(r => r.kind));
+  gl.uniform1i(at.uOpens, o.length);
+  gl.uniform1iv(at.uHoles, scene.holes || new Int32Array(8));
+  gl.uniform3f(at.uBoard, scene.board?.x || 0, scene.board?.y || 0, scene.board?.cell || 80);
+  gl.uniform1f(at.uSmall, scene.moulding || 1);
+  fill();
+}
+
+function flush(prog, textures, setup) {
+  if (!quadCount) return;
+  const at = use(prog, T.light, textures);
+  setup(at);
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuffer);
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, quads.subarray(0, quadCount * 16));
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, quadCount);
+  quadCount = 0;
+}
+
+// scene: sky, windows [{tex,row,x,y,w,h,gain,lead}], solid() and glow() callbacks that queue quads.
+function drawLight(s) {
+  const sun = [s.sun.x, s.sun.y, s.sun.power, s.time];
+  gl.disable(gl.BLEND);
+  let at = use(P.sky, T.sky, { uNoise: T.noise });
+  gl.uniform4fv(at.uSun, sun);
+  gl.uniform3fv(at.uTop, s.sky.top); gl.uniform3fv(at.uLow, s.sky.low); gl.uniform3fv(at.uGlow, s.sky.glow);
+  gl.uniform3f(at.uAir, s.sky.cloud, s.sky.stars, s.flash);
+  fill();
+
+  use(P.back, T.light, { uSky: T.sky });
+  fill();
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, T.panes);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 24, gl.RGBA, gl.UNSIGNED_BYTE, s.paneData);
+  const quadSetup = a => { gl.uniform4fv(a.uSun, sun); gl.uniform4fv(a.uBeam, s.beam); };
+  const materials = { uNoise: T.noise, uSdf: T.sdf, uSky: T.sky };
+  for (const w of s.windows) {
+    if (!w.tex) continue;
+    quad(0, w.row, w.x + w.w / 2, w.y + w.h / 2, w.w / 2 + 1, w.h / 2 + 1, { a: w.gain ?? 1, b: w.lead ?? .62, alpha: w.alpha ?? 1 });
+    flush(P.window, { uNoise: T.noise, uPic: w.tex, uPanes: T.panes, uSky: T.sky }, a => gl.uniform4fv(a.uSun, sun));
+  }
+  s.solid();
+  flush(P.quad, materials, quadSetup);
+  gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
+  use(P.mask, T.light, { uWall: T.wall });
+  fill();
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  s.glow();
+  flush(P.quad, materials, quadSetup);
+  gl.disable(gl.BLEND);
+
+  at = use(P.copy, T.small, { uTex: T.light });
+  gl.uniform2f(at.uStep, 1 / pixel[0], 1 / pixel[1]); gl.uniform1f(at.uFloor, .1);
+  fill();
+  const from = [(sun[0] - view[0]) / view[2], 1 - (sun[1] - view[1]) / view[3]];
+  for (const [src, dst, reach] of [['small', 'raysA', .62], ['raysA', 'raysB', .62 / 14]]) {
+    at = use(P.rays, T[dst], { uTex: T[src] });
+    gl.uniform2fv(at.uFrom, from); gl.uniform1f(at.uReach, reach);
+    fill();
+  }
+  const blur = (src, dst, x, y) => {
+    at = use(P.blur, T[dst], { uTex: T[src] });
+    gl.uniform2f(at.uStep, x / T[dst].w, y / T[dst].h);
+    fill();
+  };
+  blur('small', 'bloomA', 1, 0); blur('bloomA', 'bloomB', 0, 1);
+  blur('bloomB', 'wideA', 1.5, 0); blur('wideA', 'wideB', 0, 1.5);
+  blur('wideB', 'wideA', 2.6, 0); blur('wideA', 'wideB', 0, 2.6);
+
+  at = use(P.final, null, { uLight: T.light, uWall: T.wall, uRays: T.raysB, uBloom: T.bloomB, uWide: T.wideB });
+  gl.uniform4fv(at.uSun, sun);
+  gl.uniform4f(at.uMix, s.rays, s.haze, .3, s.flood);
+  gl.uniform3fv(at.uRoom, s.sky.room);
+  gl.uniform1f(at.uDim, s.dim);
+  fill();
+}
+
+// ─── Glazing: turn a cartoon into a pane map ───
+const BORDER = 160; // pane ids from here up are the border strip, which doubles as a progress bar
+const LANCET = { w: 100, h: 210, outline: 'M0 210V86.6A100 100 0 0 1 50 0A100 100 0 0 1 100 86.6V210Z', rim: 5.5 };
+function regionMap(art, shape, k) {
+  const W = Math.round(shape.w * k), H = Math.round(shape.h * k), c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d', { willReadFrequently: true }), map = new Uint8Array(W * H).fill(255);
+  const paint = (d, opts = {}, value, only) => {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    const path = new Path2D();
+    path.addPath(new Path2D(d), new DOMMatrix(opts.m || [1, 0, 0, 1, 0, 0]));
+    if (opts.w) { ctx.lineWidth = opts.w; ctx.lineCap = opts.cap || 'round'; ctx.lineJoin = 'round'; ctx.stroke(path); } else ctx.fill(path);
+    const px = ctx.getImageData(0, 0, W, H).data;
+    for (let i = 0; i < map.length; i++) if (px[i * 4 + 3] > 127 && (only === undefined || map[i] !== only)) map[i] = value;
+  };
+  paint(shape.outline, {}, 254);
+  art.glass.forEach(([, , d, , , opts], r) => paint(d, opts, r, 255));
+  if (shape.rim) paint(shape.outline, { w: shape.rim * 2 }, 253, 255);
+  // Painted line work goes in its own channel.
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (const [d, width, opts = {}] of art.ink) {
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    if (opts.m) ctx.transform(...opts.m);
+    ctx.lineWidth = width;
+    ctx.stroke(new Path2D(d));
+    if (d.includes('a')) ctx.fill(new Path2D(d));
+  }
+  const px = ctx.getImageData(0, 0, W, H).data, ink = new Uint8Array(W * H);
+  for (let i = 0; i < ink.length; i++) ink[i] = px[i * 4 + 3];
+  return { map, ink, W, H };
+}
+function seedPanes(win, shape) {
+  // Spread each region's panes evenly (farthest point, then a few Lloyd steps) at a fixed low resolution.
+  if (win.seeds) return win.seeds;
+  const art = artOf(win), k = 1.4, { map, W } = regionMap(art, shape, k), rng = random(art.glass.length * 31 + win.name.length);
+  const cells = art.glass.map(() => []), deep = art.glass.map(() => []);
+  map.forEach((r, i) => {
+    if (r > 249) return;
+    const spot = [(i % W + .5) / k, (Math.floor(i / W) + .5) / k];
+    cells[r].push(spot);
+    if ([1, -1, W, -W].every(d => map[i + d] === r && map[i + d * 2] === r)) deep[r].push(spot);
+  });
+  win.seeds = art.glass.map(([, count, , , stretch = 1], r) => {
+    // Slivers left showing between other shapes never get a pane of their own.
+    const px = deep[r].length > count * 4 ? deep[r] : cells[r];
+    if (!px.length) throw new Error(`${win.name}: region ${r} is hidden`);
+    const gap = (a, b) => ((a[0] - b[0]) * stretch) ** 2 + (a[1] - b[1]) ** 2;
+    let seeds = [px[Math.floor(rng() * px.length)]];
+    while (seeds.length < count) {
+      let far = px[0], top = -1;
+      for (const q of px) { const d = Math.min(...seeds.map(s => gap(q, s))) * (.7 + rng() * .3); if (d > top) { top = d; far = q; } }
+      seeds.push(far);
+    }
+    for (let step = 0; step < (count > 1 ? 7 : 1); step++) {
+      const sum = seeds.map(() => [0, 0, 0]);
+      for (const q of px) {
+        let best = 0;
+        for (let j = 1; j < seeds.length; j++) if (gap(q, seeds[j]) < gap(q, seeds[best])) best = j;
+        sum[best][0] += q[0]; sum[best][1] += q[1]; sum[best][2]++;
+      }
+      seeds = seeds.map((s, j) => {
+        if (!sum[j][2]) return s;
+        const mean = [sum[j][0] / sum[j][2], sum[j][1] / sum[j][2]];
+        return px.reduce((a, q) => gap(q, mean) < gap(a, mean) ? q : a);
+      });
+    }
+    return seeds;
+  });
+  return win.seeds;
+}
+function glaze(win, k, shape = LANCET) {
+  const art = artOf(win), seeds = seedPanes(win, shape), { map, ink, W, H } = regionMap(art, shape, k);
+  const order = panesOf(win), idOf = new Map(order.map((p, i) => [p.region * 64 + p.k, i + 1]));
+  const id = new Uint8Array(W * H), far = new Uint16Array(W * H), data = new Uint8Array(W * H * 4);
+  const strips = shape.rim ? Math.round(shape.h / 9) : 0;
+  for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) {
+    const r = map[i], ux = x / k, uy = y / k;
+    if (r === 253) id[i] = BORDER + Math.floor((shape.h - uy) / 9) * 2 + (ux < shape.w / 2 ? 0 : 1);
+    else if (r < 250) {
+      // Hand-cut edges wander a little.
+      const s = seeds[r], stretch = art.glass[r][4] || 1, wx = ux + Math.sin(uy * .19 + r * 2) * 1.3, wy = uy + Math.sin(ux * .23 + r) * 1.1;
+      let best = 0, low = Infinity;
+      for (let j = 0; j < s.length; j++) { const d = ((wx - s[j][0]) * stretch) ** 2 + (wy - s[j][1]) ** 2; if (d < low) { low = d; best = j; } }
+      id[i] = idOf.get(r * 64 + best);
+    }
+  }
+  // Chamfer distance to the nearest join gives the lead its width.
+  for (let i = 0; i < id.length; i++) {
+    const x = i % W;
+    far[i] = (x < W - 1 && id[i] !== id[i + 1]) || (i + W < id.length && id[i] !== id[i + W]) || (x && id[i] !== id[i - 1]) || (i >= W && id[i] !== id[i - W]) ? 0 : 60000;
+  }
+  for (let i = 0; i < id.length; i++) {
+    const x = i % W;
+    if (x) far[i] = Math.min(far[i], far[i - 1] + 3);
+    if (i >= W) far[i] = Math.min(far[i], far[i - W] + 3, x ? far[i - W - 1] + 4 : 60000, x < W - 1 ? far[i - W + 1] + 4 : 60000);
+  }
+  for (let i = id.length - 1; i >= 0; i--) {
+    const x = i % W;
+    if (x < W - 1) far[i] = Math.min(far[i], far[i + 1] + 3);
+    if (i + W < id.length) far[i] = Math.min(far[i], far[i + W] + 3, x < W - 1 ? far[i + W + 1] + 4 : 60000, x ? far[i + W - 1] + 4 : 60000);
+  }
+  for (let i = 0; i < id.length; i++) {
+    data[i * 4] = id[i];
+    data[i * 4 + 1] = Math.min(255, (far[i] / 3 + .5) / k / 4 * 255);
+    data[i * 4 + 2] = ink[i];
+    data[i * 4 + 3] = map[i] === 255 ? 0 : 255;
+  }
+  const tex = texture(gl.LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+  const panes = order.map(p => ({ ...p, x: seeds[p.region][p.k][0] / shape.w, y: seeds[p.region][p.k][1] / shape.h, shade: art.glass[p.region][3] ?? 1 }));
+  return { tex, panes, strips, shape };
+}
+
+// ═══ STAGE ═══  Scenes, motion, sound and input. The rules decide; this plays it back.
+const $ = id => document.getElementById(id);
+const TEST = new URLSearchParams(location.search).get('test') === '1';
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t;
+const ease = t => t * t * (3 - 2 * t), out = t => 1 - (1 - t) ** 3;
+const icon = (shape, fill) => `<svg viewBox="-1.05 -1.05 2.1 2.1" aria-hidden="true"><path d="${SHAPES[shape]}" fill="${fill}"/></svg>`;
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX'];
+
+// ─── Progress. The site's sandbox has no storage, so every season's first window is always open. ───
+const SAVE = 'clerestory-opus-5-6';
+let saved = { stars: {}, scores: {}, vigil: 0, sound: true, music: true };
+try { saved = { ...saved, ...JSON.parse(localStorage.getItem(SAVE) || '{}') }; } catch { /* sandboxed */ }
+const store = () => { try { localStorage.setItem(SAVE, JSON.stringify(saved)); } catch { /* sandboxed */ } };
+const isOpen = level => level % 5 === 1 || !!saved.stars[level - 1] || !!saved.stars[level];
+const nextUnlit = () => { for (let l = 1; l <= LEVELS; l++) if (!saved.stars[l]) return l; return LEVELS; };
+
+// ─── Sound: struck glass, a small organ, and a very large room ───
+const sound = (() => {
+  let ac, master, wet, dry, musicBus, noise, nextBar = 0, bar = 0, season = 0, lastClink = 0;
+  const hz = m => 440 * 2 ** ((m - 69) / 12);
+  // Background music: four chords per season; matches are tuned to whichever is sounding.
+  const SONGS = [
+    [[50, 57, 62, 66, 69], [45, 57, 61, 64, 69], [47, 54, 62, 66, 71], [43, 55, 59, 62, 69]],
+    [[50, 57, 62, 65, 69], [46, 53, 62, 65, 70], [43, 55, 58, 62, 67], [45, 52, 61, 64, 69]],
+    [[45, 57, 60, 64, 71], [41, 53, 60, 64, 69], [48, 55, 60, 64, 67], [40, 52, 59, 64, 67]],
+    [[46, 53, 58, 62, 69], [41, 53, 57, 60, 65], [43, 55, 58, 62, 65], [39, 51, 58, 62, 67]],
+  ];
+  let chord = SONGS[0][0];
+  function wake() {
+    if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) return;
+    ac = new Context();
+    master = ac.createGain();
+    const limiter = ac.createDynamicsCompressor();
+    limiter.threshold.value = -14; limiter.ratio.value = 6;
+    master.connect(limiter).connect(ac.destination);
+    master.gain.value = saved.sound ? .8 : 0;
+    const len = ac.sampleRate * 3.4, room = ac.createBuffer(2, len, ac.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = room.getChannelData(c);
+      let low = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        low += ((Math.random() * 2 - 1) - low) * mix(.7, .08, Math.sqrt(t));
+        d[i] = low * (1 - t) ** 3.2 * Math.min(1, i / 500);
+      }
+    }
+    const hall = ac.createConvolver();
+    hall.buffer = room;
+    wet = ac.createGain(); wet.gain.value = .85;
+    dry = ac.createGain(); dry.gain.value = .75;
+    wet.connect(hall).connect(master); dry.connect(master);
+    musicBus = ac.createGain(); musicBus.gain.value = saved.music ? 1 : 0;
+    musicBus.connect(wet); musicBus.connect(dry);
+    noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    nextBar = ac.currentTime + .1;
+  }
+  const send = (node, bus, space = 1) => {
+    if (bus) { node.connect(bus); return; }
+    node.connect(dry);
+    const g = ac.createGain(); g.gain.value = space; node.connect(g).connect(wet);
+  };
+  function voice(f, at, { gain = .1, attack = .003, hold = 0, release = .4, type = 'sine', slide = 0, bus, space } = {}) {
+    if (!ac || ac.state !== 'running' || f > 12000) return;
+    const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, f * slide), t + attack + hold + release);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain, t + attack);
+    g.gain.setValueAtTime(gain, t + attack + hold);
+    g.gain.exponentialRampToValueAtTime(gain * .001, t + attack + hold + release);
+    o.connect(g); send(g, bus, space);
+    o.start(t); o.stop(t + attack + hold + release + .02);
+  }
+  function hiss(at, { gain = .1, length = .2, from = 4000, to = from, q = 1, kind = 'bandpass', attack = .004, space } = {}) {
+    if (!ac || ac.state !== 'running') return;
+    const t = ac.currentTime + at, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    s.buffer = noise; s.loop = true;
+    f.type = kind; f.Q.value = q;
+    f.frequency.setValueAtTime(from, t);
+    f.frequency.exponentialRampToValueAtTime(to, t + length);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain, t + attack);
+    g.gain.exponentialRampToValueAtTime(gain * .001, t + length);
+    s.connect(f).connect(g); send(g, null, space);
+    s.start(t, Math.random()); s.stop(t + length + .02);
+  }
+  // A struck pane: inharmonic partials that die at different speeds.
+  const glass = (midi, at = 0, gain = .1, ring = 1) => {
+    const f = hz(midi);
+    voice(f, at, { gain, release: .9 * ring });
+    voice(f * 2.76, at, { gain: gain * .42, release: .38 * ring });
+    voice(f * 5.4, at, { gain: gain * .2, release: .14 * ring });
+  };
+  const bell = (midi, at = 0, gain = .12) => {
+    const f = hz(midi);
+    [[.5, .5, 3.4], [1, 1, 2.8], [1.19, .55, 2.1], [1.5, .3, 1.6], [2, .6, 1.5], [2.74, .3, .9], [4.1, .16, .5]].forEach(([r, g, l]) => voice(f * r, at, { gain: gain * g, release: l }));
+  };
+  const pipe = (midi, at, length, gain, bus) => {
+    const f = hz(midi);
+    [[1, 1], [2, .42], [3, .16], [4, .13], [6, .04]].forEach(([r, g], k) => voice(f * r * (1 + (k % 2 ? .0012 : -.0012)), at, { gain: gain * g, attack: .5, hold: Math.max(0, length - 1), release: 1.4, bus }));
+  };
+  const tone = step => { const c = chord.slice(1), n = c.length; return Math.min(c[((step % n) + n) % n] + 12 * Math.min(2, 1 + Math.floor(step / n)), 98); };
+  function tick(level) {
+    if (!ac || ac.state !== 'running' || ac.currentTime < nextBar - .25) return;
+    const at = Math.max(0, nextBar - ac.currentTime), song = SONGS[season], length = 6.4;
+    chord = song[bar % 4];
+    // The organ gains a rank of pipes as the picture fills.
+    const parts = 2 + Math.round(clamp(level) * 3);
+    chord.slice(0, parts).forEach((m, k) => pipe(m, at + k * .09, length, k ? .017 : .034, musicBus));
+    if (level > .25) for (let k = 0; k < 8; k++) if ((k * 5 + bar * 3) % 8 < 2 + level * 4) voice(hz(tone(k * 2 % 7) + 0), at + .4 + k * .75, { gain: .012, attack: .02, release: 1.6, type: 'triangle', bus: musicBus });
+    nextBar = Math.max(nextBar, ac.currentTime) + length;
+    bar++;
+  }
+  return {
+    wake, tick,
+    set season(s) { if (s !== season) { season = s; bar = 0; } },
+    level(on) { if (ac) master.gain.setTargetAtTime(on ? .8 : 0, ac.currentTime, .03); },
+    music(on) { if (ac) musicBus.gain.setTargetAtTime(on ? 1 : 0, ac.currentTime, .2); },
+    rest(on) { if (ac) on ? ac.suspend() : ac.resume(); },
+    pick() { glass(tone(5), 0, .05, .5); },
+    move() { hiss(0, { gain: .035, length: .12, from: 900, to: 2600, q: 1.4 }); },
+    refuse() { voice(150, 0, { gain: .12, release: .16, type: 'triangle', slide: .7 }); hiss(0, { gain: .04, length: .07, from: 500 }); },
+    clear(chain, size) {
+      const base = Math.min(chain - 1, 7);
+      for (let k = 0; k < Math.min(3 + (size > 6), 5); k++) glass(tone(base + k * 2), k * .045, .085, 1.1);
+      hiss(0, { gain: .05 + Math.min(size, 20) * .003, length: .28, from: 7200, to: 4200, q: .8 });
+      if (size > 9) voice(74, 0, { gain: .26, release: .5, slide: .5 });
+    },
+    clink() { if (!ac || ac.currentTime - lastClink < .035) return; lastClink = ac.currentTime; glass(tone(6 + Math.floor(Math.random() * 5)), 0, .014, .3); voice(210, 0, { gain: .03, release: .05, type: 'triangle' }); },
+    pane(k) { glass(tone(8 + k % 8), 0, .034, .9); },
+    whole(k) { glass(tone(5 + k % 9), 0, .05, 1.4); },
+    forge(power) { const n = { row: 3, col: 3, dove: 2, burst: 4, prism: 7 }[power]; for (let k = 0; k < n; k++) glass(tone(3 + k * 2), .06 + k * .05, .07, 1.5); },
+    line() { hiss(0, { gain: .13, length: .42, from: 1400, to: 9000, q: 1.1 }); for (let k = 0; k < 6; k++) glass(tone(k * 2), k * .028, .035, .5); },
+    burst() { voice(96, 0, { gain: .42, release: .7, slide: .36 }); hiss(0, { gain: .2, length: .6, from: 3600, to: 500, q: .5 }); bell(tone(0) - 12, .02, .07); },
+    prism() { for (let k = 0; k < 14; k++) glass(tone(k), k * .035, .045, 1.2); },
+    dawn() { chord.forEach((m, k) => bell(m + 12, k * .05, .1)); voice(55, 0, { gain: .45, release: 1.8, slide: .6 }); hiss(0, { gain: .16, length: 1.6, from: 600, to: 9000, q: .4, attack: .5 }); },
+    dove() { for (let k = 0; k < 6; k++) hiss(k * .065, { gain: .05, length: .06, from: 1500 - k * 60, q: 2 }); voice(620, .05, { gain: .04, attack: .04, release: .22, slide: 1.25 }); },
+    kiln() { hiss(0, { gain: .22, length: .8, from: 240, to: 1800, q: .6, attack: .1 }); voice(110, 0, { gain: .2, release: .8, slide: 1.6, type: 'triangle' }); },
+    ready() { bell(tone(4), 0, .07); bell(tone(6), .14, .06); },
+    crack() { for (let k = 0; k < 3; k++) hiss(k * .022, { gain: .13, length: .05, from: 5200 - k * 900, q: 3 }); voice(1900, 0, { gain: .03, release: .08, slide: .6 }); },
+    lead() { voice(320, 0, { gain: .1, release: .2, type: 'square', slide: .5, space: .5 }); hiss(0, { gain: .1, length: .09, from: 2400, q: 5 }); },
+    shade() { voice(180, 0, { gain: .09, attack: .06, release: .6, slide: .5, type: 'sawtooth', space: 1.4 }); hiss(0, { gain: .06, length: .7, from: 900, to: 240, q: 2, attack: .1 }); },
+    beam() { glass(tone(9), 0, .025, 2); glass(tone(11), .1, .02, 2); },
+    shuffle() { for (let k = 0; k < 9; k++) hiss(k * .045, { gain: .05, length: .08, from: 1200 + k * 420, q: 2 }); },
+    complete() { [0, 2, 4, 7, 9].forEach((s, k) => bell(tone(s), k * .16, .11)); chord.forEach(m => pipe(m, .1, 4, .034)); },
+    night() { [0, -1, -2, -4].forEach((s, k) => bell(tone(s + 1) - 12, k * .42, .11)); voice(65, .2, { gain: .18, attack: .4, release: 2.6, slide: .7 }); },
+    tap() { glass(tone(7), 0, .04, .4); },
+    thunder() { hiss(0, { gain: .16, length: 2.6, from: 220, to: 60, q: .5, kind: 'lowpass', attack: .12, space: 1.5 }); },
+  };
+})();
+
+// ─── Layout: everything is placed in stage units and scaled to fit ───
+let tall = false, zoom = 1, L;
+const WIDE = { W: 1280, H: 720, board: { x: 374, y: 46, cell: 79 }, window: { x: 50, y: 40, w: 278, h: 583.8 }, kiln: { x: 1144, y: 536 },
+  title: { x: 160, y: 24, w: 960, h: 523.6 }, reveal: { x: 190, y: 34, w: 310, h: 651 },
+  nave: k => ({ x: 78 + k * 232, y: 112, w: 196, h: 411.6 }), all: k => ({ x: 59 + (k % 10) * 118, y: 44 + (k > 9) * 264, w: 100, h: 210 }) };
+const TALL = { W: 720, H: 1280, board: { x: 44, y: 604, cell: 79 }, window: { x: 44, y: 44, w: 236, h: 495.6 }, kiln: { x: 506, y: 446 },
+  title: { x: 30, y: 250, w: 660, h: 360 }, reveal: { x: 200, y: 40, w: 320, h: 672 },
+  nave: k => ({ x: (k < 3 ? 40 : 150) + (k % 3) * 225, y: 150 + (k > 2) * 510, w: 190, h: 399 }), all: k => ({ x: 48 + (k % 5) * 131, y: 60 + Math.floor(k / 5) * 236, w: 100, h: 210 }) };
+const cellX = i => L.board.x + (i % 8 + .5) * L.board.cell, cellY = i => L.board.y + ((i >> 3) + .5) * L.board.cell;
+
+function fit() {
+  const w = innerWidth, h = innerHeight;
+  tall = h > w * 1.12;
+  L = tall ? TALL : WIDE;
+  zoom = Math.min(w / L.W, h / L.H);
+  view = [-(w / zoom - L.W) / 2, -(h / zoom - L.H) / 2, w / zoom, h / zoom];
+  $('stage').style.cssText = `width:${L.W}px;height:${L.H}px;transform:translate(${-view[0] * zoom}px,${-view[1] * zoom}px) scale(${zoom})`;
+  document.body.classList.toggle('tall', tall);
+  sizeLight(w, h, Math.min(devicePixelRatio || 1, 2));
+  if (scene) { scene = SCENES[scene.name](scene.arg); bakeWall(scene); placeLabels(); }
+}
+
+// ─── Glazed windows, built one per frame so nothing stalls ───
+const glazed = new Map();
+let toGlaze = [];
+const paneData = new Uint8Array(256 * 24 * 4);
+const TITLE_SHAPE = { w: 220, h: 120, outline: 'M0 120V32.500A202.400 202.400 0 0 1 220 32.500V120Z', rim: 4 };
+const TITLE = { name: 'Clerestory', art: () => {
+  const letters = {
+    C: 'M13 5C10 -1 1 -1 1 12C1 25 10 25 13 19', L: 'M2 0V24H12', E: 'M13 5C10 -1 1 -1 1 12C1 25 10 25 13 19M1 12H10',
+    R: 'M2 25V0H6C15 0 15 12.500 6 12.500H2M7 12.500L14 25', S: 'M12 4C9 -1.500 1.500 0 2 6C2.500 13 12 11 12 18C12 25.500 3 25.500 .5 19.500',
+    T: 'M-1 0H14M6.500 0V25', O: 'M7 0C16 0 16 25 7 25C-2 25 -2 0 7 0Z', Y: 'M0 0L6.500 12L13 0M6.500 12V25',
+  };
+  const bird = wren(150, 25, .78);
+  return { glass: [
+    [AZURE, 14, 'M0 0H220V120H0Z', .8, .7],
+    ...Array.from({ length: 13 }, (_, k) => [k % 2 ? RUBY : AMBER, 2, wedge(110, 112, 26, 190, -176 + k * 13.2, -169.500 + k * 13.2), k % 2 ? .85 : 1]),
+    [AMBER, 7, circ(110, 112, 34), 1.35], [RUBY, 5, circ(110, 112, 18), 1],
+    [EMERALD, 7, 'M0 104C30 88 60 92 84 110V120H0Z', .75], [EMERALD, 7, 'M220 104C190 88 160 92 136 110V120H220Z', .75],
+    [EMERALD, 5, 'M40 120C70 104 90 110 110 114S160 104 184 120Z', 1.1],
+    [VIOLET, 16, 'M10 43C60 36 160 36 210 43V81C160 75 60 75 10 81Z', .26],
+    ...[...'CLERESTORY'].map((c, k) => [OPAL, 1, letters[c], 1.6, 1, { w: 4.4, cap: 'butt', m: [1.02, 0, 0, 1.02, 21.500 + k * 18.2, 45.500 - Math.sin((k + .5) / 10 * Math.PI) * 2.4] }]),
+    ...bird.glass,
+  ], ink: bird.ink };
+} };
+function want(win, k, shape) {
+  const g = glazed.get(win);
+  if (g && g.k >= k * .8) return;
+  if (!toGlaze.some(j => j.win === win && j.k === k)) toGlaze.push({ win, k, shape });
+}
+function glazeNext() {
+  const job = toGlaze.shift();
+  if (!job) return false;
+  const old = glazed.get(job.win);
+  if (old) gl.deleteTexture(old.tex);
+  glazed.set(job.win, { ...glaze(job.win, job.k, job.shape), k: job.k });
+  return true;
+}
+function trimGlass(keep) {
+  // Roses and full-size windows are large; drop what the new scene does not show.
+  for (const [win, g] of glazed) if (!keep.includes(win) && (g.k > 2.5 || !TALE.includes(win))) { gl.deleteTexture(g.tex); glazed.delete(win); }
+}
+const sharp = w => clamp(w * zoom * Math.min(devicePixelRatio || 1, 2) / 100, 2.6, 6);
+
+// ─── Skies: dawn, noon and dusk for each season ───
+const SKIES = [
+  { cloud: .5, keys: [[[.2, .34, .66], [1.15, .66, .42], [1.4, .8, .4]], [[.3, .58, 1.05], [.85, 1, 1.1], [1.25, 1.1, .8]], [[.3, .18, .48], [1.4, .5, .18], [1.6, .62, .2]]] },
+  { cloud: 1, keys: [[[.2, .26, .32], [.58, .56, .5], [.8, .7, .5]], [[.28, .36, .42], [.6, .68, .68], [.75, .75, .62]], [[.14, .14, .26], [.6, .36, .3], [1, .5, .28]]] },
+  { cloud: .8, keys: [[[.3, .4, .66], [1, .78, .85], [1.1, .85, .75]], [[.5, .68, .92], [1, 1.08, 1.2], [1, 1, 1]], [[.22, .26, .56], [.95, .55, .68], [1.25, .72, .55]]] },
+  { cloud: .35, keys: [[[.05, .08, .26], [.22, .32, .66], [.6, .78, 1.2]], [[.06, .1, .32], [.26, .38, .74], [.65, .82, 1.2]], [[.16, .16, .46], [1, .5, .42], [1.3, .75, .5]]] },
+];
+function skyAt(season, t, dark = 0) {
+  const { cloud, keys } = SKIES[season], a = t < .5 ? 0 : 1, u = ease(clamp(t * 2 - a));
+  const [top, low, glow] = [0, 1, 2].map(k => [0, 1, 2].map(c => mix(keys[a][k][c], keys[a + 1][k][c], u)));
+  const night = [[.02, .035, .1], [.05, .08, .2], [.1, .14, .3]];
+  const blend = (v, k) => v.map((x, c) => mix(x, night[k][c], dark));
+  return { top: blend(top, 0), low: blend(low, 1), glow: blend(glow, 2), cloud, stars: clamp((season === 3 ? 1.2 - t * 1.4 : 0) + dark), room: low.map((c, k) => (.04 + c * .075 * [1, .98, 1.02][k]) * (1 - dark * .6)) };
+}
+
+// ─── Scenes ───
+const SCENES = {
+  title: () => ({ name: 'title', season: 0, day: .16, sun: { x: L.title.x + L.title.w / 2, y: L.title.y + L.title.h * .93 }, rays: 1.2, haze: .05,
+    openings: [{ ...L.title, kind: 2 }], windows: [{ win: TITLE, shape: TITLE_SHAPE, row: 0, ...L.title, lead: .5 }] }),
+  nave: chapter => {
+    const windows = TALE.slice(chapter * 5, chapter * 5 + 5).map((win, k) => ({ win, row: k, level: chapter * 5 + k + 1, ...L.nave(k) }));
+    return { name: 'nave', arg: chapter, season: chapter, day: chapter === 3 ? .1 : .35, sun: { x: L.W * .5, y: -60 }, rays: 1.3, haze: .04, moulding: .72,
+      openings: windows.map(w => ({ ...w, kind: 1 })), windows };
+  },
+  play: () => {
+    const holes = new Int32Array(8);
+    game.stone.forEach((s, i) => { if (s) holes[i >> 3] |= 1 << (i & 7); });
+    const b = L.board;
+    return { name: 'play', season: game.endless ? game.roses % 4 : Math.floor((game.level - 1) / 5), holes, board: b, rays: 1.05, haze: .03,
+      openings: [{ x: b.x, y: b.y, w: b.cell * 8, h: b.cell * 8, kind: 0 }, { ...L.window, kind: 1 }], windows: [{ win: game.window, row: 0, ...L.window }] };
+  },
+  reveal: () => ({ name: 'reveal', season: Math.floor((game.level - 1) / 5), day: .4, sun: { x: L.reveal.x + L.reveal.w * .5, y: L.reveal.y + L.reveal.h * .4 }, rays: 1.35, haze: .02,
+    openings: [{ ...L.reveal, kind: 1 }], windows: [{ win: game.window, row: 0, ...L.reveal, gain: .74 }], room: .5 }),
+  all: () => {
+    const windows = TALE.map((win, k) => ({ win, row: k, level: k + 1, ...L.all(k), lead: .8 }));
+    return { name: 'all', season: 0, day: .3, sun: { x: L.W / 2 + 59, y: L.H * .4 }, rays: 1.3, haze: .04, moulding: .4, openings: windows.map(w => ({ ...w, kind: 1 })), windows };
+  },
+};
+let lookedAt = 0; // the window under the pointer or focus in the nave glows in anticipation
+let scene = null, game = null, overlay = '', time = 0, dark = 0, sunAt = { x: 640, y: 400 }, fade = 0, fadeTo = 1, after = null, flood = 0, dimmed = 1, surge = 0, storm = 0, nextStorm = 9, sceneClock = 0;
+const glow = Array.from({ length: 24 }, () => new Float32Array(256)), glowTo = glow.map(() => new Float32Array(256)), spark = glow.map(() => new Float32Array(256));
+
+function show(name, arg) {
+  scene = SCENES[name](arg);
+  sceneClock = 0;
+  sound.season = scene.season;
+  trimGlass(scene.windows.map(w => w.win));
+  scene.windows.forEach(w => want(w.win, w.w > 150 && name !== 'nave' ? sharp(w.shape ? w.w * .46 : w.w) : 2.4, w.shape));
+  bakeWall(scene);
+  for (const id of ['title', 'nave', 'play', 'reveal', 'all']) $(id).hidden = id !== name;
+  setOverlay('');
+  if (scene.sun) sunAt = { ...scene.sun };
+  scene.windows.forEach(w => {
+    glow[w.row].fill(0); spark[w.row].fill(0);
+    const on = name === 'nave' ? +!!saved.stars[w.level] : name === 'play' ? 0 : 1;
+    glowTo[w.row].fill(name === 'title' || name === 'all' ? 0 : on);
+    if (name === 'nave' || name === 'reveal') glow[w.row].fill(on);
+  });
+  if (name === 'play') syncLit(true);
+  placeLabels();
+  particles.length = flights.length = fx.length = timers.length = 0;
+}
+function go(name, arg, prepare) {
+  if (after) return;
+  const swap = () => { prepare?.(); show(name, arg); };
+  if (rush) { swap(); while (glazeNext()); fade = fadeTo = 1; return; }
+  fadeTo = 0;
+  after = swap;
+}
+
+// ─── Motion ───
+const sprites = new Map(), particles = [], flights = [], fx = [], timers = [];
+let script = null, wait = 0, rush = false, queued = null, selected = -1, cursor = 27, keyboard = false, aiming = false, drag = null, hint = null, idle = 0;
+const later = (t, fn) => timers.push({ t, fn });
+const busy = () => !!script || !!after || fade < .6;
+
+function spriteFor(tile, i) {
+  const s = { ...tile, i, x: i % 8, y: i >> 3, ty: i >> 3, v: 0, hold: 0, flash: 0, size: 1, seed: (tile.id * .6180339) % 1, tween: null, squash: 0, ox: 0, oy: 0 };
+  sprites.set(tile.id, s);
+  return s;
+}
+function syncTiles() {
+  sprites.clear();
+  game.tiles.forEach((t, i) => t && spriteFor(t, i));
+  soot = [...game.soot];
+}
+let soot = [];
+// The window on show. In a vigil the rules hang the next rose while the last pieces are still in the air.
+let hung = null;
+const hang = () => { hung = { window: game.window, panes: game.panes, coats: game.coats }; };
+function syncLit(instant) {
+  const g = glazed.get(game.window);
+  hang();
+  game.lit.forEach((n, k) => { glowTo[0][k + 1] = n / game.coats * (n < game.coats ? .5 : 1); });
+  const done = 1 - game.left / (game.panes.length * game.coats), strips = g ? g.strips : 23;
+  for (let k = 0; k < 95; k++) glowTo[0][BORDER + k] = (k >> 1) < Math.floor(done * (strips + 1)) || !game.left ? .85 : 0;
+  if (instant) glow[0].set(glowTo[0]);
+}
+
+function particle(x, y, o) {
+  if (particles.length > 1100) particles.shift();
+  particles.push({ x, y, vx: 0, vy: 0, g: 0, life: 0, max: .6, size: 10, mode: 4, tint: [1, 1, 1], turn: 0, spin: 0, drag: 0, ...o });
+}
+function shatter(x, y, color, force = 1) {
+  const tint = color < 0 ? [1.6, 1.5, 1.3] : PALETTE[color].map(c => c * 1.5 + .06), n = calm ? 3 : 7;
+  for (let k = 0; k < n; k++) {
+    const a = Math.random() * 6.28, v = (60 + Math.random() * 190) * force;
+    particle(x + Math.cos(a) * 14, y + Math.sin(a) * 14, { mode: 7, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 70, g: 620, max: .45 + Math.random() * .4, size: 5 + Math.random() * 11, tint, turn: a, spin: (Math.random() - .5) * 16 });
+  }
+  particle(x, y, { size: 62, max: .3, tint: tint.map(c => c * .9 + .15) });
+}
+const effect = (life, draw) => fx.push({ life, age: 0, draw });
+
+function launch(i, pane, color, done) {
+  const w = scene.windows[0], g = glazed.get(hung.window);
+  const to = pane < 0 ? L.kiln : { x: w.x + (g ? g.panes[pane].x : .5) * w.w, y: w.y + (g ? g.panes[pane].y : .5) * w.h };
+  const x = cellX(i), y = cellY(i), bend = (Math.random() - .5) * 260;
+  flights.push({ x, y, to, cx: mix(x, to.x, .3) + bend * .4, cy: mix(y, to.y, .3) - 130 + bend, t: 0, max: (pane < 0 ? .5 : .52) + Math.random() * .22, color, small: pane < 0, done });
+}
+
+const BEATS = {
+  *swap(b) {
+    const pair = [[at(b.a), b.b], [at(b.b), b.a]];
+    for (const [s, to] of pair) if (s) glide(s, to);
+    sound.move();
+    hud.moves = b.moves;
+    yield .15;
+  },
+  *bounce(b) {
+    const [p, q] = [at(b.a), at(b.b)];
+    for (const [s, i] of [[p, b.b], [q, b.a]]) if (s) s.tween = { x0: s.x + s.ox, y0: s.y + s.oy, x1: mix(s.x, i % 8, .42), y1: mix(s.y, i >> 3, .42), t: 0, max: .22, back: true };
+    sound.refuse();
+    yield .24;
+  },
+  *spend(b) { hud.moves = b.moves; yield 0; },
+  *clear(b) {
+    const glassy = b.out.filter(o => o.kind === 'glass').length;
+    let end = 0;
+    sound.clear(b.chain, b.out.length);
+    surge = Math.max(surge, Math.min(1.5, b.out.length / 16));
+    for (const o of b.out) {
+      end = Math.max(end, o.t);
+      const s = byId(o.id);
+      if (s) s.flashAt = time + o.t - .05;
+      later(o.t + .06, () => {
+        sprites.delete(o.id);
+        shatter(cellX(o.i), cellY(o.i), o.kind === 'glass' ? o.color : o.kind === 'frost' ? OPAL : VIOLET);
+      });
+    }
+    for (const h of b.hurt) later(h.t, () => {
+      const s = byId(h.id);
+      if (h.what === 'lock' && s) { s.lock = 0; s.flash = .6; sound.lead(); for (let k = 0; k < 8; k++) particle(cellX(h.i), cellY(h.i), { mode: 7, vx: (Math.random() - .5) * 300, vy: -Math.random() * 240, g: 900, size: 7, max: .6, tint: [.25, .26, .3], spin: 9 }); }
+      else if (h.what === 'crack' && s) { s.hp--; s.flash = .7; sound.crack(); }
+      else if (h.what === 'frost') sound.crack();
+      else if (h.what === 'shade') sound.shade();
+    });
+    for (const c of b.clean) later(c.t + .05, () => { soot[c.i]--; for (let k = 0; k < 7; k++) particle(cellX(c.i) + (Math.random() - .5) * 60, cellY(c.i) + (Math.random() - .5) * 60, { mode: 7, vy: -40, vx: (Math.random() - .5) * 70, size: 6, max: .7, tint: [.05, .04, .035], spin: 5 }); });
+    for (const f of b.fx) later(f.t, () => FLOURISH[f.k](f));
+    for (const s of b.shards) later(s.t + .08, () => launch(s.i, s.pane, s.color, () => {
+      glowTo[0][s.pane + 1] = s.glow < 1 ? .5 : 1;
+      spark[0][s.pane + 1] = s.glow < 1 ? .5 : 1;
+      s.glow < 1 ? sound.pane(s.pane) : sound.whole(s.pane);
+      syncBorder();
+    }));
+    b.spare.forEach(s => later(s.t + .08, () => launch(s.i, -1, s.color, () => {
+      if (hud.kiln < KILN_FULL && ++hud.kiln === KILN_FULL) sound.ready();
+      if (game.kiln < hud.kiln) hud.kiln = game.kiln;
+    })));
+    for (const m of b.made) later(.12, () => { const s = spriteFor(game.tiles.find(t => t?.id === m.id) || { id: m.id, kind: 'glass', type: m.power === 'prism' ? -1 : m.type, power: m.power, lock: 0, hp: 0 }, m.i); s.power = m.power; s.type = m.power === 'prism' ? -1 : m.type; s.size = .2; s.flash = 1; sound.forge(m.power); });
+    hud.score += b.points;
+    if (b.title) callout(b.title, b.points, b.out, b.chain);
+    if (glassy > 14) shake = Math.max(shake, .25);
+    yield Math.max(end + .13, b.made.length ? .24 : .15);
+  },
+  *fall(b) {
+    for (const m of b.moves) { const s = byId(m.id); if (s) { s.i = m.to; s.ty = m.to >> 3; s.tween = null; s.x = m.to % 8; s.v = 0; s.hold = (7 - s.ty) * .012; } }
+    for (const f of b.fresh) { const s = spriteFor(f.tile, f.to); s.y = -1.1 - f.rise * 1.03; s.hold = .03 + f.rise * .02; }
+    yield () => { for (const s of sprites.values()) if (s.y !== s.ty) return false; return true; };
+  },
+  *spread(b) {
+    sprites.delete(b.old);
+    const s = spriteFor(b.tile, b.to);
+    s.size = .1;
+    s.tween = { x0: b.from % 8, y0: b.from >> 3, x1: b.to % 8, y1: b.to >> 3, t: 0, max: .3 };
+    sound.shade();
+    yield .3;
+  },
+  *shuffle(b) {
+    toast('No moves left. The glass is relaid.');
+    sound.shuffle();
+    for (const p of b.places) {
+      const s = byId(p.tile.id);
+      if (!s) continue;
+      Object.assign(s, { type: p.tile.type, power: p.tile.power, i: p.to, ty: p.to >> 3 });
+      s.tween = { x0: s.x, y0: s.y, x1: p.to % 8, y1: p.to >> 3, t: 0, max: .5, lift: true };
+    }
+    yield .55;
+  },
+  *window(b) {
+    yield () => !flights.length;
+    for (let k = 1; k < 256; k++) if (glowTo[0][k]) spark[0][k] = 1;
+    sound.complete();
+    surge = 1.6;
+    callout(`+${b.bonus} daylight`, 0, [{ i: 27 }], 3);
+    yield 1.5;
+    want(game.window, sharp(L.window.w));
+    yield () => !toGlaze.length;
+    scene.season = game.roses % 4;
+    sound.season = scene.season;
+    scene.windows[0].win = game.window;
+    glowTo[0].fill(0);
+    hang();
+    b.marred.forEach((m, k) => later(k * .06, () => { soot[m.i] = m.soot; for (const [id, s] of sprites) if (s.i === m.i) sprites.delete(id); if (m.tile) spriteFor(m.tile, m.i).flash = .8; }));
+    hud.moves = b.moves;
+    describe();
+    yield .8;
+  },
+  *complete() {
+    yield () => !flights.length;
+    for (let k = 1; k < 256; k++) if (glowTo[0][k]) spark[0][k] = .8;
+    sound.complete();
+    surge = 1.4;
+    callout('The window is whole', 0, [{ i: 27 }], 5);
+    yield 1.1;
+  },
+  *gild(b) {
+    b.gilt.forEach((g, k) => later(k * .07, () => { const s = byId(g.id); if (s) { s.power = g.power; s.flash = 1; } sound.pane(k); hud.moves = Math.max(0, hud.moves - 1); hud.score += b.points / b.gilt.length; }));
+    yield b.gilt.length * .07 + .3;
+    hud.moves = 0;
+  },
+  *end(b) { yield () => !flights.length; yield b.won ? .5 : .3; },
+};
+let shake = 0;
+const at = i => { for (const s of sprites.values()) if (s.i === i) return s; };
+const byId = id => sprites.get(id);
+function glide(s, to) {
+  s.tween = { x0: s.x + s.ox, y0: s.y + s.oy, x1: to % 8, y1: to >> 3, t: 0, max: .15 };
+  s.ox = s.oy = 0;
+  s.i = to; s.ty = to >> 3;
+}
+function syncBorder() {
+  const total = hung.panes.length * hung.coats, g = glazed.get(hung.window);
+  let lit = 0;
+  hung.panes.forEach((_, k) => { lit += glowTo[0][k + 1] >= 1 ? 1 : glowTo[0][k + 1] > 0 ? .5 : 0; });
+  for (let k = 0; k < 95; k++) glowTo[0][BORDER + k] = (k >> 1) < Math.floor(lit * hung.coats / total * ((g ? g.strips : 23) + 1)) ? .85 : 0;
+}
+
+const HOT = [1.9, 1.5, .85];
+const FLOURISH = {
+  row(f) { beamLine(cellX(f.i), cellY(f.i), 0); }, col(f) { beamLine(cellX(f.i), cellY(f.i), Math.PI / 2); },
+  burst(f) {
+    const x = cellX(f.i), y = cellY(f.i), R = (f.radius + .7) * L.board.cell;
+    sound.burst(); shake = Math.max(shake, f.radius * .16);
+    effect(.55, k => { const r = R * out(k); quad(6, 0, x, y, r, r, { alpha: (1 - k) * 1.5, a: .28 * (1 - k) + .04, tint: HOT }); quad(4, 0, x, y, R * 1.3, R * 1.3, { alpha: (1 - k) ** 2 * 1.4, tint: HOT }); quad(8, GLYPH.rosette, x, y, r * .8, r * .8, { alpha: (1 - k) ** 2 * .8, turn: k * 1.2, a: .3, tint: HOT }); });
+  },
+  bolt(f) {
+    const x = cellX(f.i), y = cellY(f.i), dx = cellX(f.to) - x, dy = cellY(f.to) - y, tint = f.color >= 0 ? PALETTE[f.color].map(c => c * 1.4 + .2) : HOT;
+    effect(.34, k => { const u = out(Math.min(1, k * 2.4)); quad(5, 0, x + dx * u / 2, y + dy * u / 2, Math.hypot(dx, dy) * u / 2, 15, { turn: Math.atan2(dy, dx), alpha: 1 - k, a: .94, tint }); });
+  },
+  prism(f) { sound.prism(); const x = cellX(f.i), y = cellY(f.i); surge = 1.3; effect(.7, k => { for (let c = 0; c < 5; c++) quad(6, 0, x, y, 60 + 220 * k + c * 14, 60 + 220 * k + c * 14, { alpha: (1 - k) * .55, a: .06, tint: PALETTE[c] }); }); },
+  dove(f) {
+    const a = { x: cellX(f.i), y: cellY(f.i) }, b = { x: cellX(f.to), y: cellY(f.to) }, left = b.x < a.x;
+    sound.dove();
+    effect(.5, k => {
+      const u = ease(k), x = mix(a.x, b.x, u), y = mix(a.y, b.y, u) - Math.sin(u * Math.PI) * 90, s = 34 + Math.sin(u * Math.PI) * 22;
+      quad(4, 0, x, y, 80, 80, { alpha: .8, tint: HOT });
+      quad(8, GLYPH.dove, x, y, left ? -s : s, s * (1 + .18 * Math.sin(k * 40)), { a: .25, b: .6, tint: [2, 1.95, 1.8], turn: (left ? 1 : -1) * mix(.5, -.6, k) });
+      if (!calm) particle(x, y, { size: 12, max: .5, tint: HOT, vy: 20 });
+    });
+    later(.5, () => { effect(.35, k => quad(6, 0, b.x, b.y, 110 * out(k), 110 * out(k), { alpha: 1 - k, a: .2, tint: HOT })); sound.clear(2, 5); });
+  },
+  kiln(f) {
+    const x = cellX(f.i), y = cellY(f.i), R = L.board.cell * 1.7, tint = PALETTE[f.color].map(c => c * 1.4 + .15);
+    sound.kiln(); shake = .3; hud.kiln = 0;
+    sprites.forEach(s => { if (s.kind === 'glass' && s.type >= 0 && Math.abs(s.i % 8 - f.i % 8) < 2 && Math.abs((s.i >> 3) - (f.i >> 3)) < 2) { s.type = f.color; s.flash = .5; } });
+    effect(.7, k => { quad(4, 0, x, y, R * 1.6, R * 1.6, { alpha: (1 - k) * 1.8, tint: [2, .8, .2] }); quad(6, 0, x, y, R * out(k) * 1.2, R * out(k) * 1.2, { alpha: 1 - k, a: .2, tint }); });
+  },
+  dawn() { sound.dawn(); flood = calm ? .15 : .55; surge = 2; shake = .5; },
+};
+function beamLine(x, y, turn) {
+  sound.line();
+  shake = Math.max(shake, .12);
+  effect(.5, k => { const u = out(Math.min(1, k * 3)), fadeOut = k < .35 ? 1 : 1 - (k - .35) / .65; const b = L.board, half = b.cell * 4, ex = turn ? x : mix(x, b.x + half, u), ey = turn ? mix(y, b.y + half, u) : y;
+    quad(5, 0, ex, ey, half * u, 34 * (.6 + fadeOut * .4), { turn, alpha: fadeOut * 1.25, a: .96, tint: HOT }); });
+}
+
+function* perform(beats, done) {
+  for (const b of beats) yield* BEATS[b.k](b);
+  done();
+}
+function play(beats) {
+  if (!beats) return false;
+  hint = null; idle = 0; selected = -1; aiming = false;
+  const last = beats.at(-1);
+  const done = () => {
+    if (game.kiln >= KILN_FULL && hud.kiln < KILN_FULL) sound.ready();
+    hud.moves = game.moves; hud.score = game.score; hud.kiln = game.kiln;
+    if (last.k === 'end') finish(last);
+    else {
+      if (game.beam !== beamWas) { beamWas = game.beam; sound.beam(); }
+      announce(`${game.moves} moves of daylight. ${game.left} pieces of glass to go.`);
+    }
+    if (queued && !script && !game.over) { const q = queued; queued = null; if (game.legal(...q)) play(game.swap(...q)); }
+    queued = null;
+  };
+  if (rush) {
+    syncTiles(); syncLit(true);
+    timers.length = flights.length = 0;
+    const win = scene.windows[0];
+    if (win && win.win !== game.window) { win.win = game.window; want(game.window, 2.6); while (glazeNext()); describe(); }
+    done();
+    return true;
+  }
+  script = perform(beats, () => { script = null; done(); });
+  wait = 0;
+  return true;
+}
+let beamWas = 0;
+
+function finish(end) {
+  if (end.won) {
+    const l = game.level;
+    saved.stars[l] = Math.max(saved.stars[l] || 0, end.stars);
+    saved.scores[l] = Math.max(saved.scores[l] || 0, game.score);
+    store();
+    go('reveal', null, () => {
+      $('revealNumber').textContent = `${CHAPTERS[Math.floor((l - 1) / 5)]}, window ${ROMAN[l]}`;
+      $('revealName').textContent = game.window.name;
+      $('revealLine').textContent = game.window.line;
+      $('revealSuns').innerHTML = suns(end.stars);
+      $('revealSuns').setAttribute('aria-label', `${end.stars} of 3 suns`);
+      $('revealScore').textContent = `${game.score.toLocaleString('en')} points${game.score >= saved.scores[l] ? ', your best' : ''}`;
+      $('revealNext').textContent = l === LEVELS ? 'See the whole tale' : 'Next window';
+      announce(`${game.window.name} is complete. ${end.stars} suns. ${game.window.line}`);
+    });
+  } else {
+    sound.night();
+    if (game.endless) { saved.vigil = Math.max(saved.vigil, game.score); store(); }
+    $('darkHead').textContent = game.endless ? 'The vigil is over' : 'Night fell';
+    $('darkText').textContent = game.endless
+      ? `You kept ${game.roses} ${game.roses === 1 ? 'rose' : 'roses'} alight for ${game.score.toLocaleString('en')} points. Best this far: ${saved.vigil.toLocaleString('en')}.`
+      : `${game.window.name} is ${game.left} ${game.left === 1 ? 'piece' : 'pieces'} of glass short.`;
+    $('candle').hidden = game.endless || game.candle;
+    $('retry').classList.toggle('primary', $('candle').hidden);
+    setOverlay('dark');
+    announce(`${$('darkHead').textContent}. ${$('darkText').textContent}`);
+  }
+}
+const suns = n => [0, 1, 2].map(k => icon(GLYPH.sun, k < n ? '#ffc65c' : '#6f6455')).join('');
+
+// ─── Words ───
+const hud = { moves: 0, score: 0, kiln: 0, shown: 0 };
+const cache = new Map();
+const put = (id, text) => { if (cache.get(id) !== text) { cache.set(id, text); $(id).textContent = text; } };
+const announce = text => { $('live').textContent = text; };
+let toastTimer = 0;
+function toast(text, hold = 4) { put('tip', text); $('tip').classList.toggle('on', !!text); toastTimer = hold; }
+function callout(title, points, cells, chain) {
+  const x = cells.reduce((a, c) => a + cellX(c.i), 0) / cells.length, y = cells.reduce((a, c) => a + cellY(c.i), 0) / cells.length;
+  const el = document.createElement('div'), b = L.board;
+  el.className = 'callout';
+  el.style.cssText = `left:${clamp(x, b.x + 150, b.x + b.cell * 8 - 150)}px;top:${clamp(y, b.y + 60, b.y + b.cell * 8 - 60)}px;font-size:${Math.min(58, 32 + chain * 5)}px`;
+  el.textContent = title;
+  if (points) { const p = document.createElement('small'); p.textContent = `+${points.toLocaleString('en')}`; el.append(p); }
+  $('callouts').replaceChildren(...[...$('callouts').children].slice(-1), el);
+  el.addEventListener('animationend', () => el.remove());
+}
+function describe() {
+  put('storyNumber', game.endless ? 'Vigil' : `Window ${ROMAN[game.level]}`);
+  put('storyLine', game.window.line);
+  $('needs').innerHTML = GLASS.map((g, c) => `<li data-color="${c}" aria-label="${g}">${icon(c, INK[c])}<b></b></li>`).join('');
+  cache.clear();
+  announce(`${game.window.name}. ${game.moves} moves of daylight. ${game.left} pieces of glass to go.`);
+}
+function refreshHud(dt) {
+  hud.shown += (hud.score - hud.shown) * (1 - Math.exp(-dt * 9));
+  if (Math.abs(hud.score - hud.shown) < 1) hud.shown = hud.score;
+  put('moves', String(hud.moves));
+  $('moves').classList.toggle('low', hud.moves <= 5);
+  put('score', Math.round(hud.shown).toLocaleString('en'));
+  const shares = Array(6).fill(0);
+  hung.panes.forEach((p, k) => { shares[p.color] += hung.coats * (1 - (glowTo[0][k + 1] >= 1 ? 1 : glowTo[0][k + 1] > 0 ? .5 : 0)); });
+  document.querySelectorAll('#needs li').forEach((li, c) => {
+    const text = shares[c] ? String(Math.ceil(shares[c])) : '✓';
+    const b = li.lastElementChild;
+    if (b.textContent !== text) { b.textContent = text; li.classList.toggle('done', !shares[c]); li.hidden = !hung.panes.some(p => p.color === c); }
+  });
+  const hot = hud.kiln >= KILN_FULL;
+  $('kiln').style.setProperty('--heat', hud.kiln / KILN_FULL);
+  $('kiln').classList.toggle('hot', hot);
+  $('kiln').setAttribute('aria-disabled', String(!hot));
+  put('kilnLabel', aiming ? 'Choose a pane' : hot ? 'Fire the kiln' : 'Kiln');
+}
+function setOverlay(name) {
+  overlay = name;
+  $('pause').hidden = name !== 'pause';
+  $('dark').hidden = name !== 'dark';
+  $('play').toggleAttribute('inert', !!name);
+  const root = name ? $(name) : scene && scene.name !== 'play' ? $(scene.name) : null;
+  if (root) (root.querySelector('button.primary:not([hidden])') || root.querySelector('button:not([hidden]):not(:disabled)'))?.focus({ preventScroll: true });
+  else canvas.focus({ preventScroll: true });
+}
+function placeLabels() {
+  if (scene.name !== 'nave') return;
+  const c = scene.arg;
+  $('naveTitle').textContent = CHAPTERS[c];
+  $('naveText').textContent = saved.vigil ? `Best vigil ${saved.vigil.toLocaleString('en')}` : 'Twenty windows, one tale';
+  $('panes').innerHTML = scene.windows.map(w => `<button data-do="window" data-level="${w.level}" ${isOpen(w.level) ? '' : 'disabled'} style="left:${w.x - 12}px;top:${w.y - 12}px;width:${w.w + 24}px;height:${w.h + 84}px">
+    <span class="suns">${saved.stars[w.level] ? suns(saved.stars[w.level]) : ''}</span><b>${ROMAN[w.level]}. ${w.win.name}</b>${isOpen(w.level) ? '' : '<i>Light the one before it</i>'}</button>`).join('');
+  const first = [...$('panes').children].find(b => !b.disabled && !saved.stars[b.dataset.level]) || $('panes').firstElementChild;
+  document.querySelectorAll('#seasons button').forEach((b, k) => b.setAttribute('aria-current', String(k === c)));
+  first?.focus({ preventScroll: true });
+}
+
+// ─── Actions ───
+function start(level, seed = (Math.random() * 1e9) | 0, endless = false) {
+  go('play', null, () => {
+    game = new Game({ level, seed, endless });
+    script = null; queued = null; selected = -1; aiming = false; hint = null; idle = 0; dark = 0; beamWas = game.beam;
+    Object.assign(hud, { moves: game.moves, score: 0, kiln: 0, shown: 0 });
+    describe();
+    syncTiles();
+    toast(endless ? 'Finish a rose to buy more daylight. The sunbeam keeps moving.' : PLANS[level - 1].tip, 14);
+    if (rush) return;
+    for (const s of sprites.values()) { s.y = s.ty - 9.5; s.hold = .35 + (7 - s.ty) * .045 + (s.i % 8) * .025; }
+    script = (function* () { yield () => { for (const s of sprites.values()) if (s.y !== s.ty) return false; return true; }; script = null; })();
+    wait = 0;
+  });
+}
+function trySwap(a, b) {
+  if (busy()) { if (script && !queued) queued = [a, b]; return; }
+  play(game.swap(a, b));
+}
+function choose(i) {
+  if (scene?.name !== 'play' || overlay || game.over) return;
+  const t = game.tiles[i];
+  idle = 0; hint = null;
+  if (aiming) {
+    if (!busy() && !play(game.flood(i))) { sound.refuse(); toast('Choose a coloured pane.', 2); }
+    return;
+  }
+  if (selected >= 0 && apart(selected, i) === 1) { const a = selected; selected = -1; trySwap(a, i); return; }
+  if (selected === i) { selected = -1; if (t?.power && !busy()) play(game.fire(i)); return; }
+  if (!game.movable(i)) { selected = -1; sound.refuse(); return; }
+  selected = i;
+  sound.pick();
+}
+function aim() {
+  if (busy() || overlay || scene.name !== 'play' || game.over) return;
+  if (game.kiln < KILN_FULL) { toast(`The kiln warms on spare glass. ${KILN_FULL - game.kiln} more.`, 3); sound.refuse(); return; }
+  aiming = !aiming; selected = -1;
+  if (aiming) toast('Choose a pane. Its colour floods the eight around it, and no daylight is spent.', 6);
+  sound.tap();
+}
+function advise() {
+  if (busy() || overlay || game.over) return;
+  hint = game.hint(); idle = 0;
+}
+function pause(on) {
+  if (scene?.name !== 'play' || game.over || after) return;
+  setOverlay(on ? 'pause' : '');
+}
+const ACTIONS = {
+  begin: () => start(nextUnlit()), vigil: () => start(1, undefined, true), windows: () => go('nave', Math.floor((nextUnlit() - 1) / 5)),
+  title: () => go('title'), window: el => start(+el.dataset.level), season: el => go('nave', +el.dataset.season),
+  next: () => game.level === LEVELS ? go('all') : start(game.level + 1), again: () => start(game.level, undefined, game.endless),
+  resume: () => pause(false), pause: () => pause(true), hint: advise, kiln: aim,
+  candle: () => {
+    if (!game.light()) return;
+    setOverlay(''); syncTiles();
+    hud.moves = game.moves;
+    toast('A candle buys five more moves.', 4);
+    sound.ready();
+  },
+  sound: () => { saved.sound = !saved.sound; sound.level(saved.sound); store(); labels(); },
+  music: () => { saved.music = !saved.music; sound.music(saved.music); store(); labels(); },
+};
+function labels() {
+  document.querySelectorAll('[data-do=sound]').forEach(b => { b.firstChild.textContent = saved.sound ? 'Sound on ' : 'Sound off '; });
+  document.querySelectorAll('[data-do=music]').forEach(b => { b.textContent = saved.music ? 'Music on' : 'Music off'; });
+}
+
+// ─── Input ───
+const cellAt = e => {
+  const x = e.clientX / zoom + view[0] - L.board.x, y = e.clientY / zoom + view[1] - L.board.y, c = L.board.cell;
+  const cx = Math.floor(x / c), cy = Math.floor(y / c);
+  return cx < 0 || cx > 7 || cy < 0 || cy > 7 ? -1 : cy * 8 + cx;
+};
+addEventListener('pointerdown', () => sound.wake(), true);
+canvas.addEventListener('pointerdown', e => {
+  if (scene?.name === 'title' && !after) { ACTIONS.begin(); return; }
+  if (scene?.name !== 'play' || overlay || e.button) return;
+  keyboard = false;
+  const i = cellAt(e);
+  if (i < 0) { selected = -1; aiming = false; return; }
+  cursor = i;
+  if (aiming || (selected >= 0 && apart(selected, i) === 1)) { choose(i); return; }
+  drag = { i, x: e.clientX, y: e.clientY, was: selected === i, done: false };
+  if (selected !== i) choose(i);
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+  if (scene?.name !== 'play') return;
+  const over = cellAt(e);
+  if (aiming && over >= 0) cursor = over;
+  canvas.style.cursor = over >= 0 && !overlay && game.tiles[over] ? 'pointer' : '';
+  if (!drag || drag.done) return;
+  const c = L.board.cell, dx = (e.clientX - drag.x) / zoom / c, dy = (e.clientY - drag.y) / zoom / c, flat = Math.abs(dx) > Math.abs(dy);
+  const s = at(drag.i), step = flat ? Math.sign(dx) : 8 * Math.sign(dy), to = drag.i + step;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) > .12) drag.was = false;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) > .42) {
+    drag.done = true; selected = -1;
+    if (to >= 0 && to < CELLS && apart(drag.i, to) === 1) trySwap(drag.i, to);
+    if (s && !s.tween) s.ox = s.oy = 0;
+  } else if (s && !busy() && game.movable(drag.i)) { s.ox = flat ? dx : 0; s.oy = flat ? 0 : dy; }
+});
+addEventListener('pointerup', () => {
+  if (!drag) return;
+  const s = at(drag.i);
+  if (s && !drag.done) { s.ox = s.oy = 0; if (drag.was) choose(drag.i); }
+  drag = null;
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-do]');
+  if (!b || b.disabled || after) return;
+  sound.tap();
+  ACTIONS[b.dataset.do](b);
+  // Give the board its keys back after a click on the HUD.
+  if (scene.name === 'play' && !overlay) canvas.focus({ preventScroll: true });
+});
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  sound.wake();
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -8, ArrowDown: 8, a: -1, d: 1, w: -8, s: 8 }[key];
+  if (key === 'm') { ACTIONS.sound(); return; }
+  if (scene?.name === 'play' && !overlay) {
+    if (step) {
+      e.preventDefault();
+      keyboard = true;
+      const to = cursor + step;
+      if (to < 0 || to >= CELLS || apart(cursor, to) !== 1) return;
+      if (selected >= 0) { const a = selected; selected = -1; cursor = to; trySwap(a, to); } else cursor = to;
+      speak();
+    } else if ((key === ' ' || key === 'Enter') && (e.target === canvas || e.target === document.body)) {
+      e.preventDefault(); keyboard = true;
+      if (!e.repeat) choose(cursor);
+    } else if (key === 'f') aim();
+    else if (key === 'h') advise();
+    else if (key === 'Escape' && (aiming || selected >= 0)) { aiming = false; selected = -1; }
+    else if (key === 'p' || key === 'Escape') pause(true);
+    return;
+  }
+  if (overlay === 'pause') {
+    if (key === 'p' || key === 'Escape') { pause(false); return; }
+    if (key === 'r') { ACTIONS.again(); return; }
+  }
+  if (overlay === 'dark' && key === 'r') { ACTIONS.again(); return; }
+  if (scene?.name === 'nave') {
+    if (key === 'Escape') { ACTIONS.title(); return; }
+    if (step === 8 || step === -8) { e.preventDefault(); const c = scene.arg + Math.sign(step); if (c >= 0 && c < 4) go('nave', c); return; }
+  }
+  if (scene?.name === 'title' && key === 'v') { ACTIONS.vigil(); return; }
+  if (scene?.name === 'title' && key === 'w') { ACTIONS.windows(); return; }
+  const root = overlay ? $(overlay) : scene && $(scene.name);
+  const list = root ? [...root.querySelectorAll('button:not([hidden]):not(:disabled)')] : [];
+  if (step && list.length) {
+    e.preventDefault();
+    const k = list.indexOf(document.activeElement);
+    list[(k + Math.sign(step) + list.length) % list.length].focus({ preventScroll: true });
+  } else if ((key === 'Enter' || key === ' ') && !list.includes(document.activeElement)) { e.preventDefault(); list.find(b => b.matches('.primary'))?.click(); }
+});
+function speak() {
+  const t = game.tiles[cursor], name = !t ? 'stone' : t.kind !== 'glass' ? t.kind : (t.type < 0 ? 'prism' : GLASS[t.type]) + (t.power && t.type >= 0 ? ` ${t.power}` : '') + (t.lock ? ', leaded' : '');
+  announce(`${name}, row ${(cursor >> 3) + 1} column ${cursor % 8 + 1}${game.soot[cursor] ? ', soot' : ''}`);
+}
+for (const type of ['focusin', 'pointerover']) $('panes').addEventListener(type, e => { const b = e.target.closest('button'); if (b && !b.disabled) lookedAt = +b.dataset.level; });
+document.addEventListener('visibilitychange', () => { sound.rest(document.hidden); if (document.hidden && !TEST) pause(true); });
+addEventListener('resize', () => { if (gl) fit(); });
+
+// ─── Frame ───
+function step(dt) {
+  time += dt;
+  sceneClock += dt;
+  if (fade < fadeTo) fade = Math.min(fadeTo, fade + dt * 2.2);
+  else if (fade > fadeTo) fade = Math.max(fadeTo, fade - dt * 3.4);
+  if (!fade && after) { const fn = after; after = null; fn(); }
+  if (!fadeTo && !after && !toGlaze.length) fadeTo = 1;
+  flood *= Math.exp(-dt * 2.2);
+  surge *= Math.exp(-dt * 2.4);
+  shake *= Math.exp(-dt * 7);
+  for (const w of scene.windows) {
+    const g = glow[w.row], to = glowTo[w.row], s = spark[w.row];
+    if (scene.name === 'title') for (let k = 1; k < 256; k++) to[k] = sceneClock > .5 + ((k * 37) % 97) / 97 * 2.1 ? 1 : 0;
+    if (scene.name === 'nave') to.fill(saved.stars[w.level] ? 1 : w.level === lookedAt ? .42 : 0);
+    if (scene.name === 'all') { const on = sceneClock > .6 + w.row * .28; if (on && !to[1]) { to.fill(1); s.fill(1); sound.whole(w.row); surge = Math.max(surge, .5); } }
+    for (let k = 1; k < 256; k++) { g[k] += (to[k] - g[k]) * (1 - Math.exp(-dt * 6)); s[k] *= Math.exp(-dt * 3.4); }
+  }
+  if (scene.name !== 'play') { sound.tick(scene.name === 'title' ? .3 : .8); return; }
+
+  if (overlay !== 'pause') {
+    for (let k = timers.length - 1; k >= 0; k--) if ((timers[k].t -= dt) <= 0) { const [t] = timers.splice(k, 1); t.fn(); }
+    if (script) {
+      if (typeof wait === 'function') { if (wait()) wait = 0; } else wait -= dt;
+      for (let guard = 0; script && typeof wait === 'number' && wait <= 0 && guard < 20; guard++) {
+        const r = script.next();
+        if (r.done) break;
+        wait = typeof r.value === 'function' ? (r.value() ? 0 : r.value) : wait + r.value;
+      }
+    }
+    for (const s of sprites.values()) moveSprite(s, dt);
+    for (let k = flights.length - 1; k >= 0; k--) {
+      const f = flights[k];
+      f.t += dt / f.max;
+      if (f.t >= 1) { flights.splice(k, 1); f.done(); continue; }
+      const u = f.t * f.t * (2 - f.t), v = 1 - u;
+      f.px = v * v * f.x + 2 * v * u * f.cx + u * u * f.to.x;
+      f.py = v * v * f.y + 2 * v * u * f.cy + u * u * f.to.y;
+      if (!calm && Math.random() < dt * 46) particle(f.px, f.py, { size: f.small ? 7 : 11, max: .38, tint: PALETTE[f.color], vy: 14 });
+    }
+    if (!busy() && !game.over && !overlay) { idle += dt; if (idle > 8 && !hint) hint = game.hint(); }
+    if (toastTimer > 0 && (toastTimer -= dt) <= 0) $('tip').classList.remove('on');
+    if (scene.season === 1 && !calm && (nextStorm -= dt) < 0) { storm = .8; nextStorm = 11 + Math.random() * 14; later(.7, () => sound.thunder()); }
+    storm *= Math.exp(-dt * 5);
+  }
+  for (let k = particles.length - 1; k >= 0; k--) {
+    const p = particles[k];
+    if ((p.life += dt) > p.max) { particles.splice(k, 1); continue; }
+    p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.turn += p.spin * dt;
+  }
+  dark += ((game.over === 'lost' ? 1 : 0) - dark) * (1 - Math.exp(-dt * 1.6));
+  refreshHud(dt);
+  sound.tick(1 - game.left / (game.panes.length * game.coats));
+}
+function moveSprite(s, dt) {
+  s.flash *= Math.exp(-dt * 9);
+  if (s.flashAt && time > s.flashAt) { s.flash = 1; s.size = 1.08; s.flashAt = 0; }
+  s.size += (1 - s.size) * (1 - Math.exp(-dt * 12));
+  s.squash *= Math.exp(-dt * 13);
+  if (s.tween) {
+    const w = s.tween;
+    w.t = Math.min(1, w.t + dt / w.max);
+    const u = w.back ? Math.sin(w.t * Math.PI) : ease(w.t);
+    if (w.back && !w.home) { w.home = { x: s.i % 8, y: s.i >> 3 }; s.ox = s.oy = 0; }
+    s.x = w.back ? mix(w.home.x, w.x1, u) : mix(w.x0, w.x1, u);
+    s.y = w.back ? mix(w.home.y, w.y1, u) : mix(w.y0, w.y1, u);
+    if (w.lift) s.size = 1 - .35 * Math.sin(w.t * Math.PI);
+    if (w.t >= 1) { s.tween = null; s.x = Math.round(s.x); s.y = s.ty = Math.round(s.y); }
+    return;
+  }
+  if (s.y === s.ty) return;
+  if ((s.hold -= dt) > 0) return;
+  s.v = Math.min(26, s.v + 62 * dt);
+  s.y += s.v * dt;
+  if (s.y >= s.ty) { s.y = s.ty; s.squash = Math.min(.16, s.v * .009); s.v = 0; sound.clink(); }
+}
+
+const cursorTint = [1.9, 1.7, 1.2];
+function drawSolid() {
+  if (scene.name !== 'play') return;
+  const c = L.board.cell, half = c / 2;
+  for (const s of sprites.values()) {
+    if (s.y < -1) continue;
+    let x = L.board.x + (s.x + s.ox + .5) * c, y = L.board.y + (s.y + s.oy + .5) * c, turn = 0, size = s.size;
+    if (hint && !busy() && hint.includes(s.i)) {
+      const u = Math.max(0, Math.sin(time * 5)) * .1, [a, b] = hint;
+      if (b === undefined) size *= 1 + u; else { const o = s.i === a ? b : a; x += (o % 8 - s.i % 8) * u * c; y += ((o >> 3) - (s.i >> 3)) * u * c; }
+    }
+    if (s.i === selected) { size *= 1.05 + .02 * Math.sin(time * 7); turn = Math.sin(time * 6) * .02; }
+    const w = half * size * (1 + s.squash), h = half * size * (1 - s.squash);
+    y += half * s.squash;
+    if (s.kind === 'glass') quad(0, s.type < 0 ? 6 : s.type, x, y, w, h, { turn, a: POWER_CODE[s.power], b: s.flash, c: s.seed, d: s.lock });
+    else quad(s.kind === 'frost' ? 1 : 2, 0, x, y, w * (s.kind === 'shade' ? 1.1 : 1), h * (s.kind === 'shade' ? 1.1 : 1), { a: s.hp, b: s.flash, c: s.seed });
+  }
+  soot.forEach((n, i) => { if (n > 0) quad(3, 0, cellX(i), cellY(i), half, half, { a: n }); });
+}
+function drawGlow() {
+  if (scene.name === 'play') {
+    const b = L.board, c = b.cell, mid = b.x + beamX * c, dusk = 1 - dark;
+    quad(10, 0, mid, b.y + c * 4, c, c * 4, { alpha: .05 * dusk, tint: scene.season === 3 ? [.7, .9, 1.4] : [1.5, 1.15, .6] });
+    // The sun rides the lintel, with a dot for every move before it steps on.
+    const y = b.y - 24, tint = scene.season === 3 ? [1.2, 1.4, 1.9] : [2.2, 1.5, .5];
+    quad(4, 0, mid, y, 52, 52, { alpha: .8 * dusk, tint }); quad(8, GLYPH.sun, mid, y, 15, 15, { a: .3, b: .5, turn: time * .2, tint, alpha: .25 + .75 * dusk });
+    for (let k = 0; k < Math.min(game.beamStays, 6); k++) quad(8, 3, mid + 27 + k * 11, y, 4, 4, { a: .3, b: .6, tint, alpha: dusk });
+    if (aiming) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const x = cursor % 8 + dx, r = (cursor >> 3) + dy, t = game.tiles[cursor];
+      if (x >= 0 && x < 8 && r >= 0 && r < 8 && game.tiles[r * 8 + x]) quad(9, 0, cellX(r * 8 + x), cellY(r * 8 + x), c / 2, c / 2, { a: 1, alpha: .7 + .3 * Math.sin(time * 6), tint: t?.type >= 0 ? PALETTE[t.type].map(v => v * 1.6 + .25) : [.6, .6, .6] });
+    }
+    if (hint && !busy()) hint.forEach(i => quad(9, 0, cellX(i), cellY(i), c / 2, c / 2, { alpha: .55 + .35 * Math.sin(time * 5), tint: [1.3, 1.4, 1.5] }));
+    if (selected >= 0) quad(9, 0, cellX(selected), cellY(selected), c * .53, c * .53, { a: 1, tint: cursorTint });
+    else if (keyboard && !overlay) quad(9, 0, cellX(cursor), cellY(cursor), c * .5, c * .5, { alpha: .9, tint: cursorTint });
+    for (const f of fx) f.draw(Math.min(1, f.age / f.life));
+    for (const f of flights) if (f.px !== undefined) {
+      const s = f.small ? 9 : 15, tint = PALETTE[f.color].map(v => v * 1.9 + .12);
+      quad(4, 0, f.px, f.py, s * 3.2, s * 3.2, { alpha: .8, tint });
+      quad(8, f.color, f.px, f.py, s, s, { a: .3, b: .5, turn: f.t * 6, tint });
+    }
+  }
+  for (const p of particles) { const k = 1 - p.life / p.max; quad(p.mode, 0, p.x, p.y, p.size * (p.mode === 4 ? 1 : .5 + k * .5), p.size * (p.mode === 4 ? 1 : .5 + k * .5), { turn: p.turn, alpha: Math.min(1, k * 2), tint: p.tint }); }
+}
+let beamX = 1;
+function render() {
+  for (const w of scene.windows) {
+    const g = glazed.get(w.win), base = w.row * 1024;
+    w.tex = g?.tex;
+    if (!g) continue;
+    for (let k = 1; k < 256; k++) {
+      const p = g.panes[k - 1], o = base + k * 4;
+      paneData[o] = clamp(glow[w.row][k]) * 255;
+      paneData[o + 1] = clamp(spark[w.row][k]) * 255;
+      paneData[o + 2] = p ? p.color : ((k - BORDER) >> 1) % 2 ? AMBER : RUBY;
+      paneData[o + 3] = (p ? p.shade : .8) * 127;
+    }
+  }
+  let sky, sun = { ...sunAt, power: 1 };
+  if (scene.name === 'play') {
+    const t = game.endless ? .5 + .42 * Math.sin((game.used + 6) * .13) : clamp(game.used / game.budget), b = L.board;
+    beamX += (game.beam + 1 - beamX) * .08;
+    dayAt += (t - dayAt) * .03;
+    sky = skyAt(scene.season, dayAt, dark);
+    sun = { x: b.x + beamX * b.cell + Math.sin(time * .5) * 7, y: b.y + b.cell * (6.6 - 5 * Math.sin(Math.PI * clamp(dayAt, .04, .96))) + Math.cos(time * .37) * 6, power: 1 - dark * .92 };
+  } else {
+    sky = skyAt(scene.season, scene.day);
+    sky.room = sky.room.map(c => c * (scene.room || 1));
+    sun.x += Math.sin(time * .16) * (scene.name === 'reveal' ? 70 : 34); sun.y += Math.cos(time * .13) * 22;
+  }
+  const wantDim = overlay === 'pause' ? .045 : overlay === 'dark' ? .13 : 1;
+  dimmed += (wantDim - dimmed) * .14;
+  const j = calm ? 0 : shake * 9, base = view;
+  if (j > .2) view = [view[0] + (Math.random() - .5) * j, view[1] + (Math.random() - .5) * j, view[2], view[3]];
+  drawLight({ time, sky, sun, flash: storm, windows: scene.windows, paneData, solid: drawSolid, glow: drawGlow,
+    beam: [L.board.x + beamX * L.board.cell, L.board.cell, scene.name === 'play' ? 1 - dark : 0, 0],
+    rays: scene.rays * (1 + surge * .7) * (1 - dark * .6), haze: scene.haze * (1 + surge * 1.6), flood, dim: dimmed * ease(fade) });
+  view = base;
+}
+let dayAt = 0, last = 0, slow = 0, lost = false;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (lost) return;
+  const raw = (now - last) / 1000, dt = Math.min(.05, raw);
+  last = now;
+  glazeNext();
+  step(dt);
+  for (let k = fx.length - 1; k >= 0; k--) if ((fx[k].age += overlay === 'pause' ? 0 : dt) >= fx[k].life) fx.splice(k, 1);
+  render();
+  // Trade resolution for speed on slow GPUs, never the other way during play.
+  if (!TEST && fade === 1 && raw < .5) { slow = slow * .97 + raw * .03; if (slow > .024 && quality > .5) { quality -= .15; slow = .016; fit(); } }
+}
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; });
+canvas.addEventListener('webglcontextrestored', () => {
+  initLight();
+  glazed.clear();
+  scene.windows.forEach(w => want(w.win, 2.6, w.shape));
+  fit();
+  lost = false;
+});
+
+if (!gl) $('nogl').hidden = false;
+else {
+  initLight();
+  document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(+el.dataset.icon, el.dataset.fill || '#ffe2a3'); });
+  $('seasons').innerHTML = CHAPTERS.map((c, k) => `<button data-do="season" data-season="${k}">${c}</button>`).join('');
+  labels();
+  fit();
+  show('title');
+  requestAnimationFrame(t => { last = t; frame(t); });
+}
+
+// Test hooks exist only under ?test=1.
+if (TEST) window.clerestory = {
+  rush(on = true) { rush = on; },
+  start(level, seed = 1) { rush = true; start(level, seed); },
+  vigil(seed = 1) { rush = true; start(1, seed, true); },
+  scene(name, arg) { rush = true; go(name, arg); },
+  act(kind, ...args) { return play(game[kind](...args)); },
+  load(fixture) {
+    const power = fixture.powers || {}, kinds = fixture.kinds || {};
+    game.tiles = fixture.board.map((type, i) => {
+      if (type === null) return null;
+      if (kinds[i] === 'frost' || kinds[i] === 'shade') return game.blocker(kinds[i], fixture.hp || 1);
+      const t = game.tile(power[i] === 'prism' ? -1 : type, power[i] || '');
+      t.lock = kinds[i] === 'lead' ? 1 : 0;
+      return t;
+    });
+    if (fixture.soot) game.soot = fixture.soot;
+    for (const k of ['moves', 'kiln', 'used']) if (k in fixture) game[k] = fixture[k];
+    if (fixture.remaining) {
+      // Glaze everything except these many pieces of each colour.
+      const left = [...fixture.remaining];
+      game.lit = game.panes.map(p => { const n = Math.min(left[p.color], game.coats); left[p.color] -= n; return game.coats - n; });
+      game.need = fixture.remaining.map((n, c) => n - left[c]);
+    }
+    syncTiles(); syncLit(true);
+    Object.assign(hud, { moves: game.moves, kiln: game.kiln });
+  },
+  point: i => ({ x: (cellX(i) - view[0]) * zoom, y: (cellY(i) - view[1]) * zoom }),
+  saved: () => saved,
+  state: () => ({ scene: scene.name, overlay, busy: busy(), aiming, selected, cursor, hint, ...(game && {
+    level: game.level, endless: game.endless, moves: game.moves, used: game.used, budget: game.budget, score: game.score, kiln: game.kiln, need: game.need, left: game.left,
+    coats: game.coats, beam: game.beam, over: game.over, stars: game.stars, chain: game.chain, roses: game.roses, candle: game.candle, soot: game.soot,
+    lit: game.lit, stone: game.stone, tiles: game.tiles.map(t => t && { kind: t.kind, type: t.type, power: t.power, lock: t.lock, hp: t.hp }), legal: game.legalMoves() }) }),
+  // What the board shows, to hold against what the rules say.
+  drawn: () => Array.from({ length: 64 }, (_, i) => [...sprites.values()].filter(s => s.i === i).map(s => [s.kind, s.type, s.power, s.lock, s.hp, s.x, s.y, soot[i]])),
+  advise: () => game.hint(),
+};
+</script>
+</body>
+</html>

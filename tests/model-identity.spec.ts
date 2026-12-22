@@ -34,10 +34,11 @@ test.describe("Model identity system", {
     await page.goto("/games/tile-matching");
 
     const cards = page.locator('[data-model-id][data-model-color]');
-    await expect(cards).toHaveCount(10);
+    await expect(cards).toHaveCount(11);
     await expect(cards.locator("h3")).toHaveText([
       "Claude Opus 4.6",
       "Claude Opus 5",
+      "Claude Opus 5.6",
       "Claude Sonnet 4.6",
       "Microsoft MAI Code 2",
       "OpenAI GPT 5.4",
