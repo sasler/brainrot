@@ -21,7 +21,8 @@ games/
 ├── tile-matching/         ← 💎 Tile Matching
 ├── space-invaders/        ← 👾 Space Invaders
 ├── clockwork-caper/       ← 🕰️ Clockwork Caper
-└── kart-racing/           ← 🏁 Sunbeam Kart Rally
+├── kart-racing/           ← 🏁 Sunbeam Kart Rally
+└── whitewater/            ← 🛶 Whitewater Run
 ```
 
 ## Rules for Adding Games
