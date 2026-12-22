@@ -275,6 +275,31 @@ test.describe("Claude Opus 5.6 Clerestory", {
       expect(relaid.kinds[0]).toBe("shuffle");
     });
 
+    test("a hint to fire a lone power says how, and stays until it is fired", async ({ page }) => {
+      // A player's board: no swap is left, only the lancet at row 4, column 1.
+      const board = ["RG.OB.BO", "PO.PO.GR", "GPGPRORO", "RBBORGWB", "GGOWWPPO", "OBRGBRWR", "RPOOBBPR", "WRBGPRWW"]
+        .join("").split("").map((c) => (c === "." ? null : "ROGBPW".indexOf(c)));
+      await load(page, { board, powers: { 24: "col" }, moves: 12 }, 17);
+      const before = await state(page);
+      expect(before.legal).toEqual([]);
+      const nudge = page.locator("#nudge");
+      await expect(nudge).toBeHidden();
+
+      await page.keyboard.press("h");
+      await expect(nudge).toHaveText("Click twice");
+      await expect(page.locator("#tip")).toHaveText(/No swaps left.*Lancet.*click it twice/);
+      const label = (await nudge.boundingBox())!;
+      const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id, [label.x + label.width / 2, label.y + label.height / 2]);
+      expect(under).toBe("glass");
+
+      const { x, y } = await page.evaluate(() => window.clerestory.point(24));
+      await page.mouse.click(x, y);
+      await expect(nudge).toHaveText("Once more");
+      await page.mouse.click(x, y);
+      await expect(nudge).toBeHidden();
+      expect((await state(page)).moves).toBe(before.moves - 1);
+    });
+
     test("finishing the picture reveals it, awards suns and leads to the next window", async ({ page }) => {
       const board = quiet();
       board[56] = board[57] = board[50] = EMERALD;
