@@ -88,6 +88,8 @@ These describe desired gameplay outcomes, not a mandatory effects recipe. Interp
 
 **Perihelion Post**: Analytic Kepler worlds and a symplectic probe, a plotted course that runs the same propagator as live flight, generation that ships no contract without a flown witness, difficulty measured as the width of the surviving launch window, mail buoys and a capture that rejects an over-speed arrival, and audio tuned to the system's own orbital ratios.
 
+**Whitewater Run**: A Three.js river that is itself the opponent, with one analytic water surface shared by simulation and shader, current that pushes, pins and slingshots the raft, readable set pieces from slaloms to waterfalls, a crew that can be lost and pulled back aboard, a single brace-and-leap verb with real timing depth, a distinct finale, and music and water that follow the ride.
+
 ---
 
 ## Architecture
@@ -127,7 +129,8 @@ public/games/
 │   └── ...
 ├── clockwork-caper/
 ├── kart-racing/
-└── perihelion/
+├── perihelion/
+└── whitewater/
     └── ...
 ```
 
@@ -343,6 +346,17 @@ Add this to the `versions` array of the appropriate game.
 - Responsive keyboard aiming and firing with mouse aiming on the plotted course, time-rate control including hold, camera orbit and zoom
 - Title, briefing with live route plotting, capture and failure screens, and procedural Web Audio whose scale is derived from the system's own orbital period ratios
 - Pinned local Three.js runtime, deterministic `?test=1` hooks and diagnostics, no creative assets, no remote requests
+
+### Whitewater Run
+- Original third-person Three.js whitewater rafting: a downstream run from a mountain source to the sea, with a chain of visually and mechanically distinct reaches
+- One water definition for both physics and rendering, so every wave, hole, whirlpool, chute and fall the player sees is the one the hull feels
+- Raft handling from current, paddle force, slope and bend, with bracing, charged leaps, air control and landings; hits cost something visible rather than ending the run at once
+- Crew who can be thrown overboard and rescued, a readable fail state, and no way to stay pinned against an obstacle
+- Hazards telegraphed far enough ahead to answer at full speed, with at least one clear line through each set piece
+- Checkpointed progress with immediate retry, a final set piece that differs in kind from the rest, and a replay mode or scoring depth that rewards style
+- Lean HUD, title, pause, fail and results screens; keyboard controls, with gamepad and touch where claimed
+- Procedural or tracked-local music and water audio that respond to speed, turbulence, air time and hazards
+- Pinned local Three.js runtime, deterministic `?test=1` hooks and diagnostics, active-play inspector evidence, no remote requests
 
 ## Quality Expectations (CRITICAL)
 

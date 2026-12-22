@@ -1,0 +1,1517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Floating World — a whitewater run through a woodblock print</title>
+<style>
+  :root {
+    --paper: #f1e6cd; --paper2: #e4d4b2; --ink: #1c2440; --red: #c93a26; --blue: #234a7c;
+    --serif: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", "Songti SC", "Iowan Old Style", Palatino, Georgia, serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #1c2440; color: var(--ink); font-family: var(--serif); user-select: none; -webkit-user-select: none; touch-action: none; }
+  canvas#view { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  .hidden { display: none !important; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  button:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
+
+  /* Paper slips: every piece of UI is a cartouche pasted on the print. */
+  .slip { background: var(--paper); border: 2px solid var(--ink); box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4px rgba(28,36,64,.45); }
+  .seal { display: inline-grid; place-items: center; background: var(--red); color: var(--paper); border-radius: 5px; font-weight: 700; line-height: 1; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; transition: opacity .35s; }
+  #hud.off { opacity: 0; }
+  #stageSlip { position: absolute; left: 22px; top: 20px; padding: 14px 9px 12px; display: flex; flex-direction: column; align-items: center; gap: 9px; }
+  #stageKanji { writing-mode: vertical-rl; font-size: 25px; font-weight: 700; letter-spacing: .14em; margin-right: -2px; }
+  #stageNum { width: 27px; height: 27px; font-size: 15px; }
+  #scoreSlip { position: absolute; right: 22px; top: 20px; min-width: 156px; padding: 9px 15px 8px; text-align: right; }
+  #score { font-size: 30px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  #multRow { margin-top: 5px; font-size: 14px; display: flex; justify-content: space-between; align-items: baseline; }
+  #mult { color: var(--red); font-weight: 700; font-size: 18px; }
+  #crew { position: absolute; left: 22px; bottom: 20px; display: flex; gap: 7px; }
+  .hat { width: 44px; height: 44px; transition: opacity .3s, transform .3s; }
+  .hat.gone { opacity: .5; }
+  .hat.gone .fill { fill: transparent; }
+  .hat.water { animation: bob .5s ease-in-out infinite alternate; }
+  @keyframes bob { to { transform: translateY(-7px) rotate(-7deg); } }
+  #koiRow { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); padding: 7px 14px 6px; text-align: center; transition: background .3s; }
+  #koiBar { display: block; width: 312px; height: 21px; }
+  #koiBar path { fill: transparent; stroke: var(--ink); stroke-width: 1; opacity: .45; }
+  #koiBar path.on { fill: var(--red); opacity: 1; }
+  #koiRow.full { background: #f6c95b; animation: throb .42s ease-in-out infinite alternate; }
+  @keyframes throb { to { transform: translateX(-50%) scale(1.06); } }
+  #koiHint { font-size: 13px; font-weight: 700; margin-top: 2px; }
+  #journey { position: absolute; right: 22px; bottom: 20px; width: 196px; padding: 7px 11px; }
+  #journey svg { display: block; width: 100%; height: 24px; overflow: visible; }
+  #hint { position: absolute; left: 50%; bottom: 98px; transform: translate(-50%, 12px); padding: 9px 20px; font-size: 19px; opacity: 0; transition: .25s; white-space: nowrap; }
+  #hint.on { opacity: 1; transform: translate(-50%, 0); }
+  kbd { font: inherit; font-weight: 700; color: var(--paper); background: var(--ink); padding: 1px 9px 2px; border-radius: 3px; margin: 0 2px; }
+  #pops { position: absolute; left: 50%; top: 21%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; }
+  .pop { font-weight: 700; font-size: 32px; color: var(--paper); paint-order: stroke; -webkit-text-stroke: 7px var(--ink); animation: pop 1.25s cubic-bezier(.2,1.4,.4,1) forwards; white-space: nowrap; line-height: 1.3; }
+  .pop.big { font-size: 48px; } .pop.bad { color: #ffb7a3; } .pop.gold { color: #ffd668; }
+  .pop small { font-size: .62em; margin-left: .45em; color: #ffd668; }
+  @keyframes pop { 0% { opacity: 0; transform: scale(.4) rotate(-4deg); } 16% { opacity: 1; transform: none; } 74% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-26px); } }
+  #banner { position: absolute; left: 82px; top: 20px; padding: 17px 30px 16px 24px; opacity: 0; }
+  #banner.on { animation: banner 3s forwards; }
+  @keyframes banner { 0% { opacity: 0; clip-path: inset(0 100% 0 0); } 14%,84% { opacity: 1; clip-path: inset(0 0 0 0); } 100% { opacity: 0; clip-path: inset(0 0 0 0); } }
+  #banner h2 { font-size: 34px; line-height: 1.1; } #banner p { font-size: 17px; margin-top: 4px; }
+  #marker { position: absolute; width: 58px; height: 58px; margin: -29px; border-radius: 50%; border: 5px solid var(--red); display: none; }
+  #marker::after { content: attr(data-t); position: absolute; left: 50%; top: 58px; transform: translateX(-50%); font-weight: 700; font-size: 15px; background: var(--paper); border: 2px solid var(--ink); padding: 0 7px; white-space: nowrap; }
+
+  .screen { position: fixed; inset: 0; }
+  #title { transition: opacity .4s; }
+  #title .mat, #result .mat { position: absolute; inset: 0; border: 20px solid var(--paper); box-shadow: inset 0 0 0 2px var(--ink); pointer-events: none; }
+  #titleCard { position: absolute; left: 46px; top: 46px; bottom: 46px; width: 486px; padding: 0 34px; display: flex; flex-direction: column; justify-content: center; }
+  h1 { font-size: 98px; line-height: .87; letter-spacing: -.025em; color: var(--ink); filter: url(#carve); font-weight: 700; }
+  #titleCard .sub { font-size: 20px; line-height: 1.38; margin: 18px 0 22px; max-width: 390px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: var(--red); color: var(--paper); font-size: 23px; font-weight: 700; padding: 12px 28px 13px; border: 2px solid var(--ink); transition: transform .12s, background .12s; }
+  .btn:hover { background: #dd4a33; transform: translateY(-2px); } .btn:active { transform: translateY(1px); }
+  .btn.plain { background: var(--paper); color: var(--ink); font-size: 19px; padding: 14px 20px 15px; } .btn.plain:hover { background: #fff6e2; }
+  .row { display: flex; gap: 11px; align-items: center; flex-wrap: wrap; }
+  #prints { display: flex; gap: 7px; margin-top: 20px; }
+  #prints button { width: 62px; padding: 8px 0 7px; background: var(--paper); border: 2px solid var(--ink); font-size: 21px; font-weight: 700; line-height: 1.15; transition: transform .12s; }
+  #prints button small { display: block; font-size: 12px; font-weight: 400; }
+  #prints button:hover { transform: translateY(-4px); } #prints button.sel { background: var(--ink); color: var(--paper); }
+  #keys { position: absolute; right: 46px; bottom: 46px; padding: 11px 18px; font-size: 15px; display: grid; grid-template-columns: auto auto auto auto; gap: 7px 12px; align-items: center; }
+  #keys b { font-weight: 700; white-space: nowrap; }
+
+  #pause { display: grid; place-items: center; background: rgba(28,36,64,.35); }
+  .card { padding: 30px 42px; text-align: center; } .card h2 { font-size: 42px; margin-bottom: 8px; } .card p { font-size: 18px; margin-bottom: 20px; line-height: 1.45; max-width: 430px; }
+  .card .row { justify-content: center; }
+
+  #result { background: var(--paper); display: grid; place-items: center; animation: fade .5s; }
+  @keyframes fade { from { opacity: 0; } }
+  #resultIn { width: min(1130px, 94vw); display: grid; grid-template-columns: 1.65fr 1fr; gap: 14px 38px; align-items: center; }
+  #hero { position: relative; border: 2px solid var(--ink); aspect-ratio: 16/9; background: #aaa center/cover; }
+  #hero .cart { position: absolute; right: 12px; top: 12px; padding: 12px 8px; writing-mode: vertical-rl; font-weight: 700; font-size: 20px; letter-spacing: .1em; }
+  #hero .seal { position: absolute; left: 14px; bottom: 14px; width: 70px; height: 70px; font-size: 27px; writing-mode: vertical-rl; animation: stamp .35s .55s cubic-bezier(.3,1.6,.5,1) both; }
+  @keyframes stamp { from { opacity: 0; transform: scale(2.8) rotate(14deg); } to { transform: rotate(-5deg); } }
+  #result h2 { font-size: 47px; line-height: 1.02; } #result .total { font-size: 54px; font-weight: 700; color: var(--red); line-height: 1.15; font-variant-numeric: tabular-nums; }
+  #stats { font-size: 17px; line-height: 1.6; margin: 5px 0 16px; } #stats div { display: flex; justify-content: space-between; border-bottom: 1px solid rgba(28,36,64,.25); }
+  #gallery { grid-column: 1/-1; display: grid; grid-template-columns: repeat(6, 1fr); gap: 11px; }
+  #gallery figure { cursor: pointer; } #gallery .im { border: 2px solid var(--ink); aspect-ratio: 16/9; background: var(--paper2) center/cover; }
+  #gallery .none { opacity: .35; cursor: default; } #gallery figcaption { font-size: 14px; margin-top: 3px; display: flex; justify-content: space-between; } #gallery i { font-style: normal; color: var(--red); font-weight: 700; }
+  #load { position: fixed; inset: 0; background: var(--paper); display: grid; place-items: center; font-size: 22px; transition: opacity .6s; z-index: 9; }
+  #touch { position: fixed; inset: 0; } #touch button { position: absolute; bottom: 86px; width: 96px; height: 96px; border-radius: 50%; font-weight: 700; font-size: 16px; opacity: .86; }
+  #tBrace { right: 22px; } #tDragon { right: 130px; } #tPause { left: auto; right: 20px; top: 92px; width: 46px !important; height: 46px !important; }
+  @media (max-height: 560px) {
+    h1 { font-size: 56px; } #titleCard { left: 20px; top: 20px; bottom: 20px; width: 400px; padding: 0 20px; } #titleCard .sub { font-size: 15px; margin: 8px 0 11px; } .btn { font-size: 17px; padding: 8px 18px; } .btn.plain { font-size: 15px; padding: 9px 13px; }
+    #prints { margin-top: 10px; } #prints button { width: 50px; font-size: 16px; padding: 4px 0; } #keys { display: none; }
+    #title .mat, #result .mat { border-width: 9px; } #stageKanji { font-size: 17px; } #score { font-size: 22px; } #journey { display: none; } .hat { width: 32px; height: 32px; } #koiBar { width: 220px; height: 15px; }
+    #gallery { display: none; } #result h2 { font-size: 28px; } #result .total { font-size: 32px; } #stats { font-size: 13px; } .pop { font-size: 23px; } .pop.big { font-size: 32px; } #banner { left: 66px; } #banner { padding: 9px 18px 9px 16px; } #banner h2 { font-size: 21px; } #banner p { font-size: 13px; margin-top: 1px; } #pops { top: 31%; } #hint { font-size: 15px; bottom: 76px; }
+  }
+  @media (pointer: coarse) { #keys { display: none; } }
+  @media (max-width: 700px) {
+    #keys, #journey { display: none; } h1 { font-size: 62px; } #title .mat, #result .mat { border-width: 9px; } #titleCard { left: 18px; right: 18px; top: auto; bottom: 18px; width: auto; padding: 22px 20px; } #titleCard .sub { font-size: 16px; margin: 12px 0 14px; } #prints { gap: 5px; } #prints button { flex: 1; width: auto; min-width: 0; font-size: 17px; }
+    #crew { bottom: 74px; } #hint { white-space: normal; width: 84vw; text-align: center; bottom: 128px; font-size: 16px; } #touch button { bottom: 118px; } .pop { font-size: 22px; } .pop.big { font-size: 30px; } #banner { left: 78px; padding: 10px 16px; } #banner h2 { font-size: 21px; } #banner p { font-size: 13px; } #pops { top: 31%; } #scoreSlip { top: 104px; } #tPause { top: 184px; }
+    #resultIn { grid-template-columns: 1fr; gap: 14px; width: 86vw; } #result h2 { font-size: 32px; } #result .total { font-size: 38px; } #stats { font-size: 15px; } #gallery { grid-template-columns: repeat(3, 1fr); }
+  }
+</style>
+<script type="importmap">{ "imports": { "three": "/vendor/three/0.185.1/three.module.min.js", "three/addons/": "/vendor/three/0.185.1/addons/" } }</script>
+</head>
+<body>
+<canvas id="view" aria-label="Whitewater rafting through a woodblock print"></canvas>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="carve"><feTurbulence type="fractalNoise" baseFrequency=".035 .06" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="6"/></filter></svg>
+
+<div id="hud" class="off">
+  <div id="stageSlip" class="slip"><span id="stageKanji"></span><span id="stageNum" class="seal"></span></div>
+  <div id="scoreSlip" class="slip"><div id="score">0</div><div id="multRow"><span id="speed"></span><span id="mult">×1</span></div></div>
+  <div id="crew"></div>
+  <div id="koiRow" class="slip"><svg id="koiBar" viewBox="0 0 312 21"></svg><div id="koiHint">koi school</div></div>
+  <div id="journey" class="slip"><svg viewBox="0 0 172 24"><path d="M2 21 L16 5 L20 5 L34 21" fill="#fff" stroke="#1c2440" stroke-width="1.6"/><path id="jLine" d="M36 19 q10 -7 20 0 t20 0 t20 0 t20 0 t20 0" fill="none" stroke="#234a7c" stroke-width="2.4"/><path d="M142 21 c2 -16 14 -20 24 -13 c-7 -1 -10 3 -8 6 c-5 -1 -6 3 -5 7z" fill="#234a7c" stroke="#1c2440"/><circle id="jDot" cx="36" cy="17" r="5" fill="#c93a26" stroke="#1c2440" stroke-width="1.5"/></svg></div>
+  <div id="hint" class="slip"></div>
+  <div id="pops"></div>
+  <div id="banner" class="slip"><h2></h2><p></p></div>
+  <div id="marker"></div>
+</div>
+<div id="touch" class="hidden"><button id="tBrace" class="slip">Brace</button><button id="tDragon" class="slip hidden">Dragon</button><button id="tPause" class="slip">II</button></div>
+
+<section id="title" class="screen">
+  <div class="mat"></div>
+  <div id="titleCard" class="slip">
+    <h1>Floating World</h1>
+    <p class="sub">Six woodblock prints. One river. Ride the snowmelt down to the sea, where the Great Wave is waiting.</p>
+    <div class="row"><button id="startBtn" class="btn">Ride the river</button><button id="endlessBtn" class="btn plain">Endless scroll</button></div>
+    <div id="prints" role="group" aria-label="Starting print"></div>
+  </div>
+  <div id="keys" class="slip"><b><kbd>A</kbd><kbd>D</kbd></b><span>steer, spin in the air</span><b><kbd>Space</kbd></b><span>hold to brace and duck, let go to leap</span><b><kbd>W</kbd><kbd>S</kbd></b><span>paddle, hold back</span><b><kbd>Shift</kbd></b><span>wake the dragon when the koi school is full</span></div>
+</section>
+
+<section id="pause" class="screen hidden"><div class="card slip"><h2>Resting</h2><p>The river will wait.</p><div class="row"><button id="resumeBtn" class="btn">Keep paddling</button><button id="muteBtn" class="btn plain">Sound: on</button><button id="quitBtn" class="btn plain">Title</button></div></div></section>
+<section id="fail" class="screen hidden" style="display:grid;place-items:center"><div class="card slip"><h2>Washed ashore</h2><p id="failText"></p><div class="row"><button id="retryBtn" class="btn">Try this print again</button><button id="failQuit" class="btn plain">Title</button></div></div></section>
+<section id="result" class="screen hidden"><div class="mat"></div><div id="resultIn">
+  <div id="hero"><span class="cart slip"></span><span class="seal"></span></div>
+  <div><h2 id="resHead"></h2><div class="total" id="resTotal"></div><div id="stats"></div><div class="row"><button id="againBtn" class="btn">Ride again</button><button id="resQuit" class="btn plain">Title</button></div></div>
+  <div id="gallery"></div>
+</div></section>
+<div id="load">Inking the blocks…</div>
+
+<script type="module">
+import * as THREE from "three";
+
+// ───────────────────────────── helpers ─────────────────────────────
+const TAU = Math.PI * 2, { min, max, abs, sin, cos, exp, floor, sqrt, PI, hypot, sign, pow } = Math;
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const damp = (a, b, k, dt) => lerp(a, b, 1 - exp(-k * dt));
+const wrapPi = (a, m = TAU) => { a = (a + m / 2) % m; return (a < 0 ? a + m : a) - m / 2; };
+const mulberry = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const hash2 = (x, y) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+const vnoise = (x, y = 0) => { const i = floor(x), j = floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return lerp(lerp(hash2(i, j), hash2(i + 1, j), u), lerp(hash2(i, j + 1), hash2(i + 1, j + 1), u), v); };
+const $ = (id) => document.getElementById(id);
+const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const TEST = new URLSearchParams(location.search).get("test") === "1";
+let fxRand = mulberry(7);                       // cosmetic randomness only; the river and the raft never read it
+const rnd = (a = 1, b) => b === undefined ? fxRand() * a : a + fxRand() * (b - a);
+
+// ───────────────────────────── pigments ─────────────────────────────
+// Every surface names a role; every print re-inks the roles. Each role is [flat colour, carved shade].
+const ROLES = ["rock", "land", "pine", "leaf", "wood", "red", "roof", "glow", "snow", "raft", "trim", "skin", "straw", "koi", "ink", "c0", "c1", "c2", "c3", "c4",
+  "deep", "mid", "light", "foam", "fog", "skyTop", "skyMid", "sun", "fuji", "fujiCap", "hill", "hill2", "gold", "stone"];
+const R = Object.fromEntries(ROLES.map((n, i) => [n, i]));
+const INKS = {
+  rock: "8d8f8c 4b5661", land: "93a566 5f7c4d", pine: "3f6b55 234539", leaf: "7fa05a 4e7748", wood: "8a6244 563d33", red: "cf4229 8e2a26", roof: "4b566b 2c3550", glow: "f4e6c4 d9c08f",
+  snow: "fbf6ea bccbd6", raft: "dc4528 9c2b27", trim: "fbf3df d5c5a5", skin: "f1c9a0 cf9a76", straw: "e6c070 b18444", koi: "ee6a2c b83c22", ink: "1c2440 121730",
+  c0: "2c5590 1c376a", c1: "f0e6d0 bfb5a6", c2: "e0a53a a8702a", c3: "5d8f63 38644c", c4: "d88a92 a4586a",
+  deep: "1f4f80 163a66", mid: "3f81a8 2d6590", light: "a5cfd3 7fb4c0", foam: "fcf7ea b3d0d8", fog: "ece0c6 fbf4e2", skyTop: "3b7199 234a76", skyMid: "e9dcc0 e9dcc0", sun: "d4452c f0b08a",
+  fuji: "56749a 38557d", fujiCap: "fcf7ea cfdbe2", hill: "8ea7ac 6f8d98", hill2: "6a8c8c 517577", gold: "f3bd3c c07a24", stone: "a9a698 706f70",
+};
+const STAGES = [
+  { name: "Snowmelt", kanji: "雪解", num: "一", line: "The mountain lets go of its winter.", bpm: 92, V: 12.2, chop: .13, snow: 1, sunAz: .5, sunEl: .23, fujiAz: -.17, fujiH: .3,
+    inks: { land: "f3eee0 b7c7d2", rock: "929aa3 566472", pine: "4d7168 2b4a50", leaf: "a99a86 7b6d66", deep: "28618c 1b4a78", mid: "579bb4 3f82a2", light: "b4d8d6 8dc0c8", fog: "f2dcc6 fff6e8", skyTop: "5588ab 2f5f8c", skyMid: "f3cfb4 f3cfb4", hill: "adc0c8 8ba6b5", hill2: "93adb8 7494a5", fuji: "7c97b4 587597" } },
+  { name: "Cedar Gorge", kanji: "杉谷", num: "二", line: "Hold your line where the walls lean in.", bpm: 104, V: 14, chop: .17, snow: 0, sunAz: -.6, sunEl: .5, fujiAz: .1, fujiH: .17,
+    inks: { rock: "8a9684 4a6058", land: "86a35d 4f7349", pine: "3f7253 1f4538", deep: "1a5a68 124452", mid: "3c8d8e 2b7378", light: "a3d0b8 78b3a4", foam: "faf7e6 aed2c6", fog: "dfe6cc f6f5e2", skyTop: "3f8188 235a69", skyMid: "d5e0c2 d5e0c2", hill: "8db09c 6a9686", hill2: "5f9080 467669", fuji: "6a9a98 4c7d80" } },
+  { name: "Maple Fire", kanji: "紅葉", num: "三", line: "The hills are burning. Jump.", bpm: 118, V: 15.2, chop: .2, snow: 0, sunAz: .42, sunEl: .16, fujiAz: -.08, fujiH: .27,
+    inks: { rock: "9a8878 5d4c55", land: "dfae54 b57a3c", pine: "6d803f 43582f", leaf: "e05a2c a62f28", deep: "1d4d86 143968", mid: "3a81b2 2a6799", light: "a6d1d4 7bb2c2", fog: "f8d9a4 fff0cf", skyTop: "2c6ba0 1a477a", skyMid: "f8d392 f8d392", sun: "d8402a f3a468", fuji: "b8492f 87332d", fujiCap: "f0d8bf 8d5a4e", hill: "cf9a5c b27648", hill2: "b5683d 8f4a34" } },
+  { name: "Lantern Night", kanji: "灯籠", num: "四", line: "Every house has left a light on for you.", bpm: 110, V: 15.4, chop: .16, snow: 0, night: 1, sunAz: .3, sunEl: .3, fujiAz: -.2, fujiH: .2,
+    inks: { rock: "485678 242e52", land: "35506a 1e2f4c", pine: "2c5560 152d42", leaf: "4b7270 27424f", wood: "6b4f58 392c42", red: "cc4732 752739", roof: "2c3860 171f42", glow: "ffdc82 f6a244", snow: "b9c6da 7788ae", stone: "586383 323c60",
+      deep: "142858 0c1b42", mid: "2a5190 1d3d74", light: "6f9dc2 4a78a6", foam: "eef0ea 89a8cb", fog: "35538a 55719f", skyTop: "0d1636 080e26", skyMid: "2c4884 2c4884", sun: "fbf0cd 5872a8", fuji: "1f3364 16264f", fujiCap: "a9bbd6 7088b4", hill: "253d74 1b2f60", hill2: "1b2e5e 14234c", ink: "0b1130 0b1130" } },
+  { name: "Sudden Shower", kanji: "夕立", num: "五", line: "Keep your hat on. Stay off the walls.", bpm: 128, V: 16.6, chop: .27, snow: 0, rain: 1, sunAz: 3, sunEl: .3, fujiAz: .2, fujiH: .15,
+    inks: { rock: "606a6e 2e363f", land: "6a7d62 3e5046", pine: "38564a 1b302f", leaf: "5b7a5b 354f43", wood: "7a5c48 46352f", deep: "24435a 172f45", mid: "4c7286 375a70", light: "9dbab8 7499a0", foam: "f6f3e6 a5b9bd", fog: "a5aea6 c9cec0", skyTop: "20262f 11151c", skyMid: "8f9c98 8f9c98", hill: "77878a 5b6b72", hill2: "56676d 414f58", fuji: "5e6f7a 47565f", fujiCap: "bcc5c0 8d9a9c" } },
+  { name: "The Great Wave", kanji: "神奈川沖", num: "六", line: "Everything you learned upstream was for this.", bpm: 132, V: 16.5, chop: .24, snow: 0, sea: 1, sunAz: 3, sunEl: .3, fujiAz: .03, fujiH: .13,
+    inks: { rock: "7d7a78 484a58", land: "a5a27c 767a64", deep: "183a6e 102a56", mid: "2d6697 20507f", light: "93c0c8 6ba2b2", foam: "fbf6e6 a3c6cd", fog: "e6d7b0 f6ecd0", skyTop: "c4b48c a89a7c", skyMid: "efe2c0 efe2c0", hill: "a9a795 8c8d84", hill2: "8c9290 70797c", fuji: "2c4668 1c3152", fujiCap: "fcf7e8 d3d9d4", wood: "dcb674 a07a48" } },
+];
+const inkColor = new THREE.Color();
+const paletteTexture = (() => {
+  const w = ROLES.length, h = STAGES.length * 2, data = new Uint8Array(w * h * 4);
+  STAGES.forEach((stage, row) => ROLES.forEach((role, col) => {
+    (stage.inks[role] ?? INKS[role]).split(" ").forEach((hex, shade) => {
+      const n = parseInt(hex, 16), o = ((row * 2 + shade) * w + col) * 4;
+      data[o] = n >> 16; data[o + 1] = n >> 8 & 255; data[o + 2] = n & 255;
+      data[o + 3] = role === "snow" ? stage.snow * 255 : role === "glow" ? (stage.night ? 255 : 0) : 255;
+    });
+  }));
+  const t = new THREE.DataTexture(data, w, h); t.needsUpdate = true; return t;
+})();
+const cssInk = (stage, role, shade = 0) => "#" + (STAGES[stage].inks[role] ?? INKS[role]).split(" ")[shade];
+
+// r: rolling fbm, g: cell distance, b: cell wall distance, a: paper fibre. Tiles.
+const noiseTexture = (() => {
+  const N = 256, data = new Uint8Array(N * N * 4), C = 12, pts = [];
+  const rand = mulberry(3);
+  for (let i = 0; i < C * C; i++) pts.push(rand(), rand());
+  const tile = (x, y, p, sd) => { const i = floor(x), j = floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g), H = (a, b) => hash2((a % p + p) % p + sd * 71, (b % p + p) % p); return lerp(lerp(H(i, j), H(i + 1, j), u), lerp(H(i, j + 1), H(i + 1, j + 1), u), v); };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const o = (y * N + x) * 4, a = x / N, b = y / N;
+    let f = 0, amp = .5; for (let k = 0, p = 5; k < 4; k++, p *= 2, amp *= .5) f += amp * tile(a * p, b * p, p, k);
+    const cx = a * C + (tile(a * 24, b * 24, 24, 5) - .5) * 1.1 + (tile(a * 60, b * 60, 60, 6) - .5) * .35, cy = b * C + (tile(a * 24, b * 24, 24, 7) - .5) * 1.1, ix = floor(cx), iy = floor(cy); let d1 = 9, d2 = 9;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const q = (((iy + j) % C + C) % C * C + ((ix + i) % C + C) % C) * 2, d = hypot(ix + i + pts[q] - cx, iy + j + pts[q + 1] - cy); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+    data[o] = clamp((f / .9375 - .5) * 1.5 + .5) * 255; data[o + 1] = clamp(d1) * 255; data[o + 2] = clamp((d2 - d1) * 1.4) * 255;
+    data[o + 3] = 128 + (tile(a * 128, b * 16, 128, 9) - .5) * 110 + (tile(a * 20, b * 128, 128, 8) - .5) * 90;
+  }
+  const t = new THREE.DataTexture(data, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+})();
+
+// Hokusai's spray: mounds of foam breaking into hooked fingers, drawn once into an atlas.
+// red channel: 1 white foam, .5 pale stripe, 0 outline.
+const clawTexture = (() => {
+  const c = document.createElement("canvas"), S = 256; c.width = S * 4; c.height = S; const g = c.getContext("2d"), rand = mulberry(11);
+  for (let k = 0; k < 4; k++) {
+    const blobs = [];
+    const limb = (x, y, a, len, r, bend, depth) => {
+      const n = 16; for (let i = 0; i <= n; i++) { const t = i / n; blobs.push([x, y, max(2.2, r * (1 - t * .8))]); a += bend / n * (1 + t * 1.8); x += cos(a) * len / n; y += sin(a) * len / n; if (depth && (i === 7 || i === 11 || i === 14)) limb(x, y, a - sign(bend) * .75, len * .3, r * .42, bend * 1.5, depth - 1); }
+    };
+    const fingers = 5 + k % 2;
+    for (let i = 0; i < fingers; i++) { const t = i / (fingers - 1) * 2 - 1; limb(S * (k + .5) + t * 42, S - 52, -PI / 2 + t * .85, 92 + rand() * 44 - abs(t) * 26, 21, (t < 0 ? -1 : 1) * (1.1 + rand() * .7), 1); }
+    for (let i = 0; i < 12; i++) { const t = i / 11 * 2 - 1; blobs.push([S * (k + .5) + t * 66, S - 34 - (1 - t * t) * 15, 25]); }
+    for (let i = 0; i < 13; i++) { const a = -PI * rand(), r = 86 + rand() * 32; blobs.push([S * (k + .5) + cos(a) * r, S - 62 + sin(a) * r * 1.15, 3 + rand() * 4]); }
+    g.save(); g.beginPath(); g.rect(S * k, 0, S, S); g.clip();
+    for (const [grow, dx, dy, col] of [[5, 0, 0, "rgb(0,0,0)"], [0, 0, 0, "rgb(128,0,0)"], [-3.5, -2.5, -3, "rgb(255,0,0)"]]) { g.fillStyle = col; for (const [x, y, r] of blobs) if (r + grow > .4) { g.beginPath(); g.arc(x + dx, y + dy, r + grow, 0, TAU); g.fill(); } }
+    g.restore();
+  }
+  const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearMipmapLinearFilter; return t;
+})();
+
+// ───────────────────────────── the press: shaders ─────────────────────────────
+const U = {
+  uPal: { value: paletteTexture }, uNoise: { value: noiseTexture }, uClaw: { value: clawTexture }, uTime: { value: 0 }, uStage: { value: new THREE.Vector2(0, 0) }, uBlend: { value: 0 },
+  uBoundP: { value: V3(0, 0, -1e6) }, uBoundD: { value: V3(0, 0, -1) }, uSun: { value: V3(.55, .62, .4).normalize() }, uFog: { value: new THREE.Vector2(95, 285) },
+  uRaft: { value: new THREE.Vector4(0, -99, 0, 2) }, uTrail: { value: null }, uMarks: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uFlash: { value: 0 }, uDragon: { value: 0 },
+};
+const GLSL = `
+precision highp float; precision highp int;
+uniform sampler2D uPal, uNoise; uniform float uTime, uBlend, uFlash, uDragon; uniform vec2 uStage, uFog; uniform vec3 uBoundP, uBoundD, uSun;
+vec3 ink(float role, float tone, float m) {
+  int r = int(role + .5), a = int(uStage.x + .5) * 2, b = int(uStage.y + .5) * 2;
+  return mix(mix(texelFetch(uPal, ivec2(r, a), 0).rgb, texelFetch(uPal, ivec2(r, a + 1), 0).rgb, tone), mix(texelFetch(uPal, ivec2(r, b), 0).rgb, texelFetch(uPal, ivec2(r, b + 1), 0).rgb, tone), m);
+}
+float flag(float role, float m) { int r = int(role + .5); return mix(texelFetch(uPal, ivec2(r, int(uStage.x + .5) * 2), 0).a, texelFetch(uPal, ivec2(r, int(uStage.y + .5) * 2), 0).a, m); }
+float reprint(vec3 p) { return smoothstep(-16., 16., dot(p - uBoundP, uBoundD) + (texture(uNoise, p.xz * .017).r - .5) * 40.); }
+`;
+const OUT = `layout(location = 0) out vec4 oColor; layout(location = 1) out vec4 oInfo;`;   // info: object id, view normal xy, line weight
+
+const inkMaterials = [];
+function inkMaterial(defines = {}, extra = {}) {
+  const m = new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3, defines, uniforms: { ...U, uFlex: { value: V3() }, uGlow: { value: 0 }, uWob: { value: 0 }, ...extra }, side: THREE.DoubleSide,
+    vertexShader: `${GLSL}
+attribute vec4 aD; uniform vec3 uFlex; uniform float uWob;
+out vec3 vW, vN, vVN; flat out float vRole, vId; out float vTone, vDist; out vec3 vL;
+void main() {
+  vec3 p = position, n = normal; vRole = aD.x; vTone = aD.y; vId = aD.z; vL = p;
+  float ph = uTime * 9.;
+#ifdef USE_INSTANCING
+  ph += float(gl_InstanceID) * 1.7; vId = fract(vId + float(gl_InstanceID) * .137);
+#endif
+#ifdef WIGGLE
+  p.x += sin(p.z * 3.2 + ph) * .13 * (p.z + .7);
+#endif
+#ifdef RAFT
+  p.y += uFlex.x * (p.z * p.z - 1.6) + uFlex.y * p.x * p.z + uFlex.z * p.x * p.x;
+#endif
+  mat4 M = modelMatrix;
+#ifdef USE_INSTANCING
+  M = M * instanceMatrix;
+#endif
+  vec4 w = M * vec4(p, 1.);
+  #ifdef SCALES
+  vL = vec3(aD.y, aD.w, 0.); vTone = 0.;
+#else
+  w.xz += vec2(sin(uTime * 1.6 + w.x * .23 + w.z * .19), cos(uTime * 1.3 + w.z * .21)) * aD.w;
+#endif
+  vW = w.xyz; vN = normalize(mat3(M) * n); vVN = mat3(viewMatrix) * vN;
+  vec4 v = viewMatrix * w; vDist = length(v.xyz); gl_Position = projectionMatrix * v;
+}`,
+    fragmentShader: `${GLSL}${OUT}
+uniform float uGlow; in vec3 vW, vN, vVN, vL; flat in float vRole, vId; in float vTone, vDist;
+void main() {
+  float m = reprint(vW), role = vRole, tone = vTone; vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
+  float nz = texture(uNoise, vW.xz * .09 + vW.yy * vec2(.13, .07)).r, night = flag(${R.glow}., m);
+#ifdef TERRAIN
+  float bare = smoothstep(.46, .5, vTone + (nz - .5) * .5); role = mix(${R.land}., ${R.rock}., step(.5, bare)); tone = role > .5 ? .12 : smoothstep(.2, 1., texture(uNoise, vW.xz * .013).r) * .55;
+  float strata = abs(fract(vW.y * .42 + nz * 1.7) - .5); if (role < .5) tone += smoothstep(.06, .03, strata) * .7;
+#endif
+#ifdef SCALES
+  // overlapping half-moon scales down the back, plates along the belly
+  float belly = smoothstep(.13, .11, abs(vL.x - .5)); vec2 sc = vec2(vL.x * 12., vL.y * 62.); sc.y += .5 * step(.5, fract(floor(sc.x) * .5)); vec2 sf = fract(sc) - .5; float ring = length(vec2(sf.x, sf.y + .5));
+  role = belly > .5 ? ${R.gold}. : ${R.c3}.; tone = belly > .5 ? step(.8, fract(vL.y * 48.)) : step(.72, ring) + step(abs(ring - .42), .06) * .6; if (vL.x < .035 || vL.x > .965) role = ${R.red}.;
+#endif
+  float lit = dot(n, uSun), shade = smoothstep(.05, -.03, lit - .1 + (nz - .5) * .5);
+  float carve = smoothstep(.30, .2, abs(fract((vW.y * 1.1 + vW.x * .6 - vW.z * .5) * 1.4 + nz * 2.) - .5)) * smoothstep(.42, .1, lit) * smoothstep(-.35, 0., lit);
+  tone = clamp(tone + max(shade, carve * .75) * .75, 0., 1.);
+  bool glow = role == ${R.glow}.;
+  if (glow) tone = mix(tone, vTone * .8, night);
+  if ((role < ${R.leaf}.5) && n.y > .38 + nz * .3) { float s = flag(${R.snow}., m); if (s > .5) { role = ${R.snow}.; tone = shade * .6; } }
+  vec3 c = ink(role, tone, m);
+  if (night > .01 && !glow) c = mix(c, c * vec3(.62, .68, .95), night * step(${R.snow}.5, role) * .55);
+  float f = smoothstep(uFog.x, uFog.y, vDist); f *= glow ? 1. - night * .6 : 1.;
+  c = mix(c, ink(${R.fog}., 0., m), f);
+  c = mix(c, ink(${R.gold}., 0., m), uGlow);
+  oColor = vec4(c, 1.); oInfo = vec4(vId * .9 + .05, normalize(vVN).xy * .5 + .5, 1.);
+}` });
+  inkMaterials.push(m); return m;
+}
+
+const WATER_WAVES = `
+uniform float uTime;
+// dyn: chop, swell, train amplitude, train phase. Mirrors dynH() in the simulation.
+vec3 dynWave(vec2 us, vec4 d) {
+  float u = us.x, s = us.y, t = uTime, h = 0., hs = 0., hu = 0., a;
+  a = .55 * s + .35 * u - 2.1 * t; h += .5 * d.x * sin(a); hs += .275 * d.x * cos(a); hu += .175 * d.x * cos(a);
+  a = .3 * s - .8 * u - 1.7 * t; h += .35 * d.x * sin(a); hs += .105 * d.x * cos(a); hu -= .28 * d.x * cos(a);
+  a = 1.3 * s - .9 * u - 3.1 * t; h += .22 * d.x * sin(a); hs += .286 * d.x * cos(a); hu -= .198 * d.x * cos(a);
+  float q = .13 * s + .6 * sin(u * .055) + .85 * t, qu = .033 * cos(u * .055);
+  h += d.y * (sin(q) - .22 * cos(2. * q)); float dq = d.y * (cos(q) + .44 * sin(2. * q)); hs += .13 * dq; hu += qu * dq;
+  float p = d.w + .3 * sin(t * 1.3);
+  h += d.z * (-cos(p) + .2 * cos(2. * p)); hs += d.z * (sin(p) - .4 * sin(2. * p)) * .37;
+  return vec3(h, hs, hu);
+}`;
+const waterMaterial = new THREE.ShaderMaterial({
+  glslVersion: THREE.GLSL3, uniforms: U, side: THREE.DoubleSide,
+  vertexShader: `precision highp float;${WATER_WAVES}
+attribute vec4 aSU, aDyn, aFx; attribute vec2 aSlope;   // aSU: u, s, heading, swap · aFx: foam, flow u, flow s, base height
+out vec3 vW, vN; out vec2 vQ, vFlow; out float vFoam, vDist, vCrest, vSwap, vS;
+void main() {
+  vec3 w = position; vec3 d = aSU.w > 1.5 ? vec3(0.) : dynWave(aSU.xy, aDyn); w.y += d.x;
+  float th = aSU.z; vec3 T = vec3(sin(th), 0., -cos(th)), S = vec3(cos(th), 0., sin(th));
+  vN = aSU.w > 1.5 ? normal : normalize(vec3(0., 1., 0.) - T * (d.y + aSlope.x) - S * (d.z + aSlope.y));
+  vQ = aSU.xy; vS = aSU.y; vFlow = aFx.yz; vFoam = aFx.x; vSwap = aSU.w;
+  float amp = aDyn.x * .8 + aDyn.y + aDyn.z; vCrest = amp > .01 ? d.x / amp * smoothstep(.1, .7, amp) : 0.;
+  vW = w; vec4 v = viewMatrix * vec4(w, 1.); vDist = length(v.xyz); gl_Position = projectionMatrix * v;
+}`,
+  fragmentShader: `${GLSL}${OUT}
+uniform sampler2D uTrail; uniform vec4 uRaft, uMarks[4];
+in vec3 vW, vN; in vec2 vQ, vFlow; in float vFoam, vDist, vCrest, vSwap, vS;
+vec4 grain(vec2 q, float lod) { return texture(uNoise, q, lod); }
+void main() {
+  float m = reprint(vW); vec3 n = normalize(vN); if (vSwap > 1.5 && !gl_FrontFacing) n = -n;
+  vec2 q = vQ, fl = vFlow * .62; if (vSwap > .5 && vSwap < 1.5) { q = vec2(vQ.y * .9, -vQ.x * 1.4); fl = vec2(-3., 7.); }
+  // Two overlapping phases carry the carving along the current without stretching it forever.
+  float t = uTime * .62, p1 = fract(t), p2 = fract(t + .5), w = abs(p1 * 2. - 1.);
+  vec2 a = q - fl * (p1 - .5) / .62, b = q - fl * (p2 - .5) / .62 + vec2(17.3, 9.1);
+  vec4 g = mix(grain(a * vec2(.075, .013), 0.), grain(b * vec2(.075, .013), 0.), w);
+  vec4 k = mix(grain(a * vec2(.115, .052), 0.), grain(b * vec2(.115, .052), 0.), w);
+  float speed = length(vFlow), sl = dot(n, normalize(vec3(uSun.x, .35, uSun.z)));
+  float band = sl * .95 + vCrest * .34 + (g.r - .5) * .55 + smoothstep(12., 26., speed) * .1;
+  float px = fwidth(band) + .012;
+  float mid = smoothstep(.27 - px, .27 + px, band), light = smoothstep(.62 - px, .62 + px, band);
+  vec3 c = mix(ink(${R.deep}., 0., m), ink(${R.mid}., 0., m), mid); c = mix(c, ink(${R.light}., 0., m), light);
+  // current lines: contours of a long, slow noise, like gouge marks
+  float cf = g.r * 7. + q.x * .08, lw = .1 + .1 * smoothstep(6., 22., speed), fw = fwidth(cf), ln = smoothstep(lw + fw, lw - fw, abs(fract(cf) - .5)) * smoothstep(.9, .3, fw);
+  c = mix(c, mix(ink(${R.mid}., .15, m), ink(${R.deep}., .3, m), max(mid * (1. - light), light * .55)), ln * .85 * smoothstep(210., 60., vDist));
+  // wake
+  float si = vS * 2.; int i0 = int(mod(floor(si), 4096.)), i1 = int(mod(floor(si) + 1., 4096.)); vec4 w0 = texelFetch(uTrail, ivec2(i0 & 63, i0 >> 6), 0), w1 = texelFetch(uTrail, ivec2(i1 & 63, i1 >> 6), 0), wk = mix(w0, w1, fract(si));
+  float foam = vFoam; if (vSwap < 1.5 && w0.w > .5 && w1.w > .5 && abs(w0.y - vS) < 3.) { float age = uTime - wk.z, du = abs(vQ.x - wk.x), spread = 1.1 + age * 1.7; foam += w0.w * (smoothstep(spread + .7, spread, du) * smoothstep(spread - .9 - age * .5, spread, du) * .72 + smoothstep(1.4, .2, du) * .4 * exp(-age * 2.5)) * exp(-age * .9); }
+  foam += smoothstep(.62, 1.15, vCrest) * .72;
+  float cell = k.b * 1.15 + k.g * .2 + (g.r - .5) * .5 + .13, F = foam * 1.28 - cell, fp = fwidth(F) + .015;
+  float white = smoothstep(.12 - fp, .12 + fp, F), rim = smoothstep(-.02 - fp, -.02 + fp, F), pale = smoothstep(-.24 - fp, -.24 + fp, F);
+  vec3 foamC = mix(ink(${R.foam}., 0., m), ink(${R.foam}., 1., m), smoothstep(.02, -.04, F - .34 - k.b * .35) * .0 + smoothstep(.2, -.1, sl + (k.r - .5) * .4) * .85);
+  c = mix(c, ink(${R.light}., .1, m), pale * .8); c = mix(c, ink(${R.deep}., 1., m), rim * smoothstep(150., 40., vDist)); c = mix(c, foamC, white);
+  vec2 rd = vW.xz - uRaft.xz; float air = max(0., uRaft.y - vW.y), sh = smoothstep(uRaft.w + .15, uRaft.w - .15, length(rd) / (1. + air * .04)); c = mix(c, ink(${R.deep}., 1., m) * .72, sh * .72 * step(-1., uRaft.y - vW.y));
+  for (int i = 0; i < 4; i++) { float d = length(vW.xz - uMarks[i].xy), r = uMarks[i].z; if (r > 0.) { c = mix(c, ink(${R.red}., 0., m), smoothstep(.32, .2, abs(d - r)) + smoothstep(r, r - .2, d) * .34 * uMarks[i].w); } }
+  float glint = flag(${R.glow}., m) * smoothstep(.74, .8, g.r + vCrest * .12) * (1. - white); c = mix(c, ink(${R.glow}., .3, m), glint * .5 * smoothstep(20., 90., vDist));
+  c = mix(c, ink(${R.fog}., 0., m), smoothstep(uFog.x, uFog.y, vDist));
+  oColor = vec4(c, 1.); oInfo = vec4(0., .5, .5, vSwap > 1.5 ? .9 : .8);
+}` });
+
+const skyMaterial = new THREE.ShaderMaterial({
+  glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
+  uniforms: { ...U, uInv: { value: new THREE.Matrix4() }, uEye: { value: V3() }, uSkyA: { value: [V3(), V3()] }, uSkyB: { value: [V3(), V3()] } },
+  vertexShader: `out vec2 vP; void main() { vP = position.xy; gl_Position = vec4(position.xy, 1., 1.); }`,
+  fragmentShader: `${GLSL}${OUT}
+in vec2 vP; uniform mat4 uInv; uniform vec3 uEye, uSkyA[2], uSkyB[2];   // A: sun azimuth, elevation, night · B: fuji azimuth, height, storm
+float line(float d, float w) { float f = fwidth(d); return smoothstep(w + f, w - f, abs(d)); }
+vec3 paint(int k, float m, float az, float el) {
+  vec3 A = uSkyA[k], B = uSkyB[k]; float px = fwidth(el);
+  vec3 c = mix(ink(${R.skyMid}., 0., m), ink(${R.fog}., 0., m), smoothstep(.12, -.02, el));
+  float gr = texture(uNoise, vec2(az * .3, el * 2.6)).r;
+  c = mix(c, ink(${R.skyTop}., 0., m), smoothstep(.2, .62, el + (gr - .5) * .06)); c = mix(c, ink(${R.skyTop}., 1., m), smoothstep(.5, .86, el));
+  if (A.z > .5) { vec2 g = vec2(az * 26., el * 26.), i = floor(g), f = fract(g) - .5; vec4 h = texture(uNoise, i * .0731); float r = length(f - (h.rg - .5) * .7); c = mix(c, ink(${R.sun}., 0., m), smoothstep(.055, .03, r) * step(.6, h.b + h.r * .3) * smoothstep(.12, .3, el)); }
+  float sd = length(vec2((az - A.x) * .96, el - A.y)); vec3 sunC = ink(${R.sun}., 0., m); c = mix(c, ink(${R.sun}., 1., m), smoothstep(.2, .07, sd) * .55); c = mix(c, sunC, smoothstep(.0715 + px, .0715 - px, sd));
+  // storm: the hard black band Hiroshige rolled along the top of a rain print
+  c = mix(c, ink(${R.skyTop}., 1., m), B.z * smoothstep(.2, .34, el + sin(az * 5.) * .02 + (gr - .5) * .1));
+  float x = abs(az - B.x) / .62, crown = B.y * (.93 + .03 * sin(az * 150.) + .02 * sin(az * 67.)), prof = min(B.y * pow(max(0., 1. - x), 1.75) * 1.16, crown) ;
+  float d = el - prof; vec3 fc = mix(ink(${R.fuji}., 0., m), ink(${R.fuji}., 1., m), smoothstep(.2, 1., el / B.y)); fc = mix(ink(${R.fog}., 0., m), fc, smoothstep(0., .5, el / B.y));
+  float zig = B.y * (.62 + .13 * abs(fract(az * 15. + texture(uNoise, vec2(az * .8, .2)).r * 2.) * 2. - 1.) * 1.6 + .09 * texture(uNoise, vec2(az * 3.1, .6)).r);
+  float cap = smoothstep(zig - px, zig + px, el); vec3 capC = ink(${R.fujiCap}., smoothstep(.0, .012, (az - B.x) + (gr - .5) * .06) * .8, m); fc = mix(fc, capC, cap);
+  vec3 lc = ink(${R.ink}., 0., m);
+  float base = step(x, 1.); c = mix(c, fc, base * smoothstep(px, -px, d)); c = mix(c, lc, base * smoothstep(.0016 + px, .0016 - px, abs(d)) * smoothstep(.02, .1, el) * .8); c = mix(c, lc, base * smoothstep(.0009 + px, .0009 - px, abs(el - zig)) * smoothstep(0., -.004, d) * .4);
+  for (int i = 0; i < 2; i++) { float fi = float(i), h = .028 + .062 * texture(uNoise, vec2(az * (.32 + fi * .2) + fi * .37, .13 + fi * .3)).r * (1.35 - fi * .45) + .012 * sin(az * (9. + fi * 7.)); float dd = el - h; vec3 hc = mix(ink(${R.fog}., 0., m), ink(i == 0 ? ${R.hill}. : ${R.hill2}., 0., m), smoothstep(-.005, h, el) * .9); c = mix(c, hc, smoothstep(px, -px, dd)); c = mix(c, lc, line(dd, .0011) * .5); }
+  // suyari-gasumi: flat mist bars with rounded ends
+  for (int i = 0; i < 5; i++) { float fi = float(i), y = .07 + fi * .052 + .012 * sin(fi * 7.), sp = az * (1.1 + fi * .17) + uTime * .0035 * (1. + fi * .4) + fi * 1.93, id = floor(sp), lx = (fract(sp) - .5), h = fract(sin(id * 12.9 + fi * 4.7) * 437.5), len = .13 + .24 * h, th = .0085 + .007 * h;     float on = step(.3, h), cx = max(0., abs(lx) - len) / (1.1 + fi * .17), dc = length(vec2(cx, el - y)) - th; c = mix(c, mix(ink(${R.fog}., 1., m), ink(${R.fog}., 0., m), .25), on * smoothstep(px, -px, dc) * (1. - B.z * .6) * (1. - A.z * .55)); c = mix(c, lc, on * smoothstep(px * 1.6, px * .4, abs(dc)) * .32); }
+  return c;
+}
+void main() {
+  vec4 v = uInv * vec4(vP, 1., 1.); vec3 d = normalize(v.xyz / v.w - uEye); float az = atan(d.x, -d.z), el = d.y / max(.05, length(d.xz));
+  vec3 c = paint(0, 0., az, el); if (uBlend > .001) c = mix(c, paint(1, 1., az, el), uBlend);
+  oColor = vec4(c, 1.); oInfo = vec4(1., .5, .5, 1.);
+}` });
+
+const postMaterial = new THREE.ShaderMaterial({
+  glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
+  uniforms: { ...U, tColor: { value: null }, tInfo: { value: null }, tDepth: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uNF: { value: new THREE.Vector2(.4, 1500) }, uRain: { value: 0 }, uSpeed: { value: 0 }, uPx: { value: 1 }, uWarm: { value: 0 } },
+  vertexShader: `out vec2 vUv; void main() { vUv = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }`,
+  fragmentShader: `${GLSL} layout(location = 0) out vec4 o;
+in vec2 vUv; uniform sampler2D tColor, tInfo, tDepth; uniform vec2 uRes, uNF; uniform float uRain, uSpeed, uPx, uWarm;
+float iz(vec2 p) { float d = texture(tDepth, p).r * 2. - 1.; return (uNF.y + uNF.x - d * (uNF.y - uNF.x)) / (2. * uNF.x * uNF.y); }
+float h1(float n) { return fract(sin(n * 91.345) * 47453.5); }
+void main() {
+  vec2 px = uPx / uRes, uv = vUv; vec4 nz = texture(uNoise, uv * uRes / 620.);
+  float c0 = iz(uv), dist = 1. / c0, r = mix(1.25, .75, smoothstep(12., 120., dist)); vec2 dx = vec2(px.x * r, 0.), dy = vec2(0., px.y * r);
+  float a = iz(uv - dx), b = iz(uv + dx), c = iz(uv - dy), d = iz(uv + dy);
+  float edge = smoothstep(.05, .16, (abs(a + b - 2. * c0) + abs(c + d - 2. * c0)) / max(c0, max(max(a, b), max(c, d)) * .4));
+  vec4 i0 = texture(tInfo, uv), i1 = texture(tInfo, uv - dx), i2 = texture(tInfo, uv + dx), i3 = texture(tInfo, uv - dy), i4 = texture(tInfo, uv + dy);
+  edge = max(edge, step(.015, max(max(abs(i1.r - i0.r), abs(i2.r - i0.r)), max(abs(i3.r - i0.r), abs(i4.r - i0.r)))) * .85);
+  float crease = max(max(length(i1.yz - i0.yz), length(i2.yz - i0.yz)), max(length(i3.yz - i0.yz), length(i4.yz - i0.yz))); edge = max(edge, smoothstep(.2, .36, crease) * .5 * smoothstep(70., 25., dist));
+  float near = max(c0, max(max(a, b), max(c, d))); edge *= min(i0.a, min(min(i1.a, i2.a), min(i3.a, i4.a))) * (1. - smoothstep(uFog.x * .6, uFog.y * .82, 1. / near)) * (.72 + .5 * nz.r);
+  vec3 col = texture(tColor, uv + px * vec2(.9, -.7)).rgb;   // the colour blocks never register perfectly with the key block
+  col = mix(col, ink(${R.ink}., 0., uBlend), clamp(edge, 0., 1.) * .93);
+  float sky = step(.99, i0.r); col *= 1. + (texture(uNoise, uv * vec2(1.2, 9.)).r - .5) * .05 * sky;
+  if (uRain > .01) for (int k = 0; k < 2; k++) { float fk = float(k), an = .16 + fk * .09; vec2 q = vec2(uv.x * uRes.x / uRes.y + uv.y * an, uv.y) * (1. + fk * .4); float cx = q.x * (74. + fk * 40.), id = floor(cx), hh = h1(id + fk * 57.), y = q.y * (.8 + hh * .5) + uTime * (3.2 + hh * 1.6) + hh * 9.; float seg = step(.36 + hh * .2, fract(y)); float l = smoothstep(.075, .02, abs(fract(cx) - .5)) * seg; col = mix(col, mix(ink(${R.ink}., 0., uBlend), ink(${R.fog}., 1., uBlend), step(.55, hh)), l * uRain * (.62 - fk * .2)); }
+  vec2 cq = (uv - vec2(.5, .47)) * vec2(uRes.x / uRes.y, 1.); float rad = length(cq), an = atan(cq.y, cq.x); float sp = max(uSpeed, uDragon * .85);
+  if (sp > .01) { float id = floor(an * 30.), hh = h1(id + floor(uTime * 11.) * 3.1), l = smoothstep(.42, .05, abs(fract(an * 30.) - .5)) * step(.62, hh) * smoothstep(1.05 - hh * .35, 1.12 - hh * .3, rad * 1.45); col = mix(col, mix(ink(${R.foam}., 0., uBlend), ink(${R.gold}., 0., uBlend), uDragon), l * sp * .8); }
+  col = mix(col, vec3(1., .93, .74) * (dot(col, vec3(.3, .55, .15)) * .55 + .45) * (col * .6 + .4), uWarm * .5);
+  col *= .955 + .09 * nz.a; col = mix(col, col * vec3(.93, .89, .82), smoothstep(.62, 1.15, rad)); col = mix(col, vec3(1., .985, .94), uFlash);
+  o = vec4(col, 1.);
+}` });
+
+const particleMaterial = new THREE.ShaderMaterial({
+  glslVersion: THREE.GLSL3, uniforms: U, side: THREE.DoubleSide,
+  vertexShader: `${GLSL}
+attribute vec3 iPos; attribute vec4 iData; attribute vec2 iInk;   // iData: size, rotation, shape, stretch · iInk: role, tone
+out vec2 vP; out vec3 vW; flat out vec3 vS; out float vDist, vPix;
+void main() {
+  float c = cos(iData.y), s = sin(iData.y); vec2 q = position.xy * vec2(1., iData.w); if (iData.z > 2.5 && iData.z < 3.5) q.y += .42; q = mat2(c, s, -s, c) * q;
+  vec4 v = viewMatrix * vec4(iPos, 1.); v.xy += q * iData.x; vP = position.xy * 2.; vS = vec3(iData.z, iInk); vW = iPos; vDist = length(v.xyz); vPix = iData.x / vDist; gl_Position = projectionMatrix * v;
+}`,
+  fragmentShader: `${GLSL}${OUT} uniform sampler2D uClaw;
+in vec2 vP; in vec3 vW; flat in vec3 vS; in float vDist, vPix;
+void main() {
+  float m = reprint(vW), r = length(vP), rim = 0., tone = vS.z, w = .16; vec3 c; float glow = 0.;
+  if (vS.x < .5) { if (r > .96) discard; rim = step(.7, r) * step(.004, vPix); tone = step(.12, dot(vP, vec2(.5, -.7))) * .8; }
+  else if (vS.x < 1.5) { vec2 p = vP; float d = abs(p.x) - .5 * (1. - p.y * p.y); if (d > 0.) discard; rim = step(-.1, d); }
+  else if (vS.x < 2.5) { if (r > .97 || r < .8) discard; }
+  else if (vS.x < 3.9) { vec2 q = vP * .5 + .5; vec4 t = texture(uClaw, vec2((fract(vS.z) * 4. >= 0. ? floor(vS.z * 3.99) : 0.) * .25 + clamp(q.x, .01, .99) * .25, q.y)); if (t.a < .5) discard; rim = step(t.r, .22); tone = step(t.r, .75); }
+  else { if (r > .9) discard; glow = 1.; tone = vS.z; }
+  c = ink(vS.y, tone, m); if (vS.x < 4.) c = mix(c, ink(${R.deep}., 1., m), rim);
+  c = mix(c, ink(${R.fog}., 0., m), smoothstep(uFog.x, uFog.y, vDist) * (1. - glow));
+  oColor = vec4(c, 1.); oInfo = vec4(.5, .5, .5, 0.);
+}` });
+
+// ───────────────────────────── the river ─────────────────────────────
+// Everything lives in river space: s metres downstream, u metres right of centre. The raft floats on exactly
+// the surface that is drawn: static shape is baked into vertices, moving waves run the same formula in both places.
+const DS = .5, G = 20, BUCKET = 20;
+const ROCK = 0, HOLE = 1, KICK = 2, DROP = 3, WHIRL = 4, TRAIN = 5, JET = 6, FACE = 7, BAR = 8, BOOM = 9;
+const NONE = [], TR = [0, 0], CW = {};
+const pick = (r, a, b) => a + r() * (b - a);
+const bell = (x, w) => exp(-x * x / (w * w));
+const span = (x, half, soft = 1.2) => smooth(half + soft, half, abs(x));
+const faceT = (u) => clamp((8 - u) / 29);
+const faceH = (f, s, u) => f.h * f.env(s) * pow(faceT(u), 1.9) * smooth(-40, -22, u);
+const dynH = (s, u, t, ch, sw, ta, tp) => {
+  let h = ch * (.5 * sin(.55 * s + .35 * u - 2.1 * t) + .35 * sin(.3 * s - .8 * u - 1.7 * t) + .22 * sin(1.3 * s - .9 * u - 3.1 * t));
+  if (sw > .01) { const q = .13 * s + .6 * sin(u * .055) + .85 * t; h += sw * (sin(q) - .22 * cos(2 * q)); }
+  if (ta > .01) { const p = tp + .3 * sin(t * 1.3); h += ta * (-cos(p) + .2 * cos(2 * p)); }
+  return h;
+};
+const LERPED = ["x", "z", "th", "k", "hw", "y", "v", "ch", "sw", "wall", "ext", "line", "town"];
+
+class Course {
+  constructor(seed) {
+    this.rand = mulberry(seed); this.n = 0; this.a = {}; for (const k of [...LERPED, "st", "cum"]) this.a[k] = [];
+    this.cur = { x: 0, z: 0, th: 0, k: 0, hw: 13, y: 0, v: 9, ch: .08, sw: 0, wall: 5, ext: 1.3, line: 0, lv: 0, cum: 0, town: 0 };
+    this.goal = { ...this.cur }; this.feats = []; this.buckets = new Map(); this.koi = []; this.movers = []; this.stages = []; this.gates = []; this.pendingDrops = []; this.lastFalls = -99;
+  }
+  // Lay `len` metres of river easing toward the goals. `line` is the runnable line the set piece promises to keep clear.
+  run(len, goal = {}, line) {
+    Object.assign(this.goal, goal); const c = this.cur, g = this.goal, a = this.a, s0 = this.n * DS;
+    for (let i = 0, N = Math.round(len / DS); i < N; i++) {
+      const s = this.n * DS, bendTo = clamp((g.th - c.th) * .035, -1 / 62, 1 / 62);
+      c.k += (bendTo - c.k) * .035; c.th += c.k * DS; c.x += sin(c.th) * DS; c.z -= cos(c.th) * DS;
+      for (const k of ["hw", "v", "ch", "sw", "wall", "town"]) c[k] += (g[k] - c[k]) * .025;
+      c.ext += (g.ext - c.ext) * .02; c.y -= (g.slope ?? .026) * DS;
+      const aim = clamp(line ? line(s - s0) : 0, -c.hw + 2.6, c.hw - 2.6), want = clamp((aim - c.line) * .11, -.27, .27);
+      c.lv += (want - c.lv) * .16; c.line += c.lv * DS;
+      if (this.pendingDrops.length && s >= this.pendingDrops[0].at) c.cum += this.pendingDrops.shift().h;
+      for (const k in a) a[k].push(k === "st" ? this.stages.length - 1 : c[k]); this.n++;
+    }
+    return s0;
+  }
+  get end() { return this.n * DS; }
+  at(s, o = {}) {
+    const f = clamp(s / DS + 1e-7, 0, this.n - 2), i = floor(f), t = f - i, a = this.a;
+    for (const k of LERPED) o[k] = a[k][i] + (a[k][i + 1] - a[k][i]) * t;
+    o.y -= a.cum[i]; o.st = a.st[i]; o.i = i; return o;
+  }
+  lineAt(s) { return this.a.line[clamp(Math.round(s / DS), 0, this.n - 1)]; }
+  near(s) { return this.buckets.get(floor(s / BUCKET)) ?? NONE; }
+  add(f, s0, s1) { f.id = this.feats.length; this.feats.push(f); for (let b = floor(s0 / BUCKET); b <= floor(s1 / BUCKET); b++) { if (!this.buckets.has(b)) this.buckets.set(b, []); this.buckets.get(b).push(f); } return f; }
+
+  rock(s, u, r, h = r * pick(this.rand, .75, 1.15)) { return this.add({ t: ROCK, s, u, r, h, v: floor(this.rand() * 4), rot: this.rand() * TAU, dead: false }, s - r * 3.4, s + r * 8 + 4); }
+  hole(s, u, w, str = 1) { return this.add({ t: HOLE, s, u, w, str }, s - 6, s + 16); }
+  kick(s, u, w, h, L = 7.5) { return this.add({ t: KICK, s, u, w, h, L }, s - L - 1, s + 5); }
+  drop(s, h) { s = Math.round(s / DS) * DS; const len = Math.round((1.3 + h * .16) / DS) * DS, at = s + len + 3; this.pendingDrops.push({ at, h }); return this.add({ t: DROP, s, u: 0, h, len, at, curve: 2.4 }, s - 26, s + 34 + h); }
+  whirl(s, u, r) { return this.add({ t: WHIRL, s, u, r, spin: u > this.lineAt(s) ? -1 : 1 }, s - r * 2.2, s + r * 2.2); }
+  train(s0, s1, w, amp, lam) { return this.add({ t: TRAIN, s: s0, e: s1, u: 0, w, amp, k: TAU / lam }, s0, s1); }
+  jet(s0, s1, w, add) { return this.add({ t: JET, s: s0, e: s1, u: 0, w, add }, s0, s1); }
+  fish(s, u, y = 0) { this.koi.push({ s, u, y, got: false, ph: this.rand() * TAU }); }
+  fishLine(s0, n, gap = 5) { for (let i = 0; i < n; i++) this.fish(s0 + i * gap, this.lineAt(s0 + i * gap)); }
+  fishArc(s0, len, h, n = 5) { for (let i = 0; i < n; i++) { const t = (i + .5) / n; this.fish(s0 + t * len, this.lineAt(s0 + t * len), .8 + h * 4 * t * (1 - t)); } }
+
+  drops(s, u, c) { let h = 0; for (const f of this.near(s)) if (f.t === DROP) { const e = u / c.hw; h -= f.h * (smooth(0, f.len, s - f.s - f.curve * e * e) - (c.i * DS > f.at - DS / 2 ? 1 : 0)); } return h; }
+  tilt(c) { return -c.k * c.v * c.v / G * .62; }              // water climbs the outside of a bend
+  still(s, u, c) {
+    let h = c.y + this.tilt(c) * u + this.drops(s, u, c);
+    for (const f of this.near(s)) {
+      const x = s - f.s, w = u - f.u;
+      if (f.t === ROCK && !f.dead) { const q = f.r * f.r; h += f.r * .3 * exp(-((x + f.r * 1.15) ** 2) / (q * .8) - w * w / (q * 1.1)) - f.r * .26 * exp(-((x - f.r * 1.5) ** 2) / (q * 1.5) - w * w / (q * .9)); }
+      else if (f.t === HOLE) h += span(w, f.w) * f.str * (-.75 * bell(x, 1.5) + 1.05 * bell(x - 3.1, 1.6));
+      else if (f.t === KICK) h += span(w, f.w, 1.4) * f.h * (x < 0 ? pow(clamp((x + f.L) / f.L), 1.7) : exp(-x * x / 1.4));
+      else if (f.t === WHIRL) h -= f.r * .3 * exp(-(x * x + w * w) / (f.r * f.r) * 3.2);
+      else if (f.t === FACE) h += faceH(f, s, u);
+    }
+    return h;
+  }
+  trainAt(s, u, c, out) { out[0] = out[1] = 0; for (const f of this.near(s)) if (f.t === TRAIN && s > f.s && s < f.e) { out[0] = f.amp * smooth(0, 14, s - f.s) * smooth(0, 16, f.e - s) * span(u - c.line, f.w, 3); out[1] = (s - f.s) * f.k; } return out; }
+  height(s, u, t, c) { this.trainAt(s, u, c, TR); return this.still(s, u, c) + dynH(s, u, t, c.ch, c.sw, TR[0], TR[1]); }
+
+  flow(s, u, c, o) {
+    const e = min(1, abs(u) / c.hw); let fs = c.v * (1 - .38 * e * e * e * e), fu = c.sw > .3 ? -u * .04 : 0;
+    for (const f of this.near(s)) {
+      const x = s - f.s, w = u - f.u;
+      if (f.t === ROCK && !f.dead) {   // potential flow round a cylinder, with a slack eddy behind it
+        const q = x * x + w * w, r2 = f.r * f.r * 1.25;
+        if (q < r2 * 14) { const d = max(q, r2); fs *= 1 - .8 * r2 * (x * x - w * w) / (d * d); fu -= 1.1 * c.v * r2 * x * w / (d * d); }
+        if (x > 0) { const wake = bell(w, f.r * 1.05) * exp(-x / (f.r * 3)); fs *= 1 - .95 * wake; fu -= w * wake * 1.1; }
+      } else if (f.t === HOLE) fs *= 1 - .8 * f.str * span(w, f.w) * bell(x - 1.4, 2);
+      else if (f.t === JET && s > f.s && s < f.e) fs += f.add * span(u - c.line, f.w, 1.5) * smooth(0, 12, s - f.s) * smooth(0, 12, f.e - s);
+      else if (f.t === WHIRL) { const r = hypot(x, w), g = exp(-r * r / (f.r * f.r)), k = f.spin * 22 * (r / f.r) * g; fs += k * w / max(r, .5); fu -= k * x / max(r, .5) + w * .9 * g; }
+      else if (f.t === DROP && x > -14 && x < 10) fs += min(6, f.h * .7) * smooth(-14, 0, x) * smooth(10, 4, x);
+    }
+    o.s = fs; o.u = fu; return o;
+  }
+  foam(s, u, c) {
+    const e = abs(u) / c.hw; let f = (c.ext > 20 ? 0 : smooth(.84, 1.03, e) * .5) + c.ch * .5;
+    for (const F of this.near(s)) {
+      const x = s - F.s, w = u - F.u;
+      if (F.t === ROCK) {
+        f += .8 * bell(hypot(x, w) / F.r - 1.1, .28) * (x < F.r * .6 ? 1 : .5);
+        if (x > 0) f += exp(-x / (F.r * 3.6)) * (.85 * bell(abs(w) - F.r * (.8 + x * .03), F.r * .34) + .5 * bell(w, F.r * .5) * smooth(F.r * 3.4, F.r, x));
+      } else if (F.t === HOLE) f += span(w, F.w) * F.str * (1.15 * bell(x - 2.3, 1.9) + .5 * smooth(1, 4, x) * exp(-x / 6));
+      else if (F.t === KICK) f += span(w, F.w) * (.75 * bell(x - .5, 1.1) + .3 * smooth(0, 3, x) * smooth(5, 2, x));
+      else if (F.t === DROP) { const q = x - F.curve * e * e; f += (.2 + .12 * min(1, F.h / 8)) * smooth(-.6, .4, q) * (q < F.len + .5 ? 1 : 0) + 1.15 * smooth(F.len - .6, F.len + .6, q) * exp(-(q - F.len) / (3.5 + F.h * .5)); }
+      else if (F.t === WHIRL) { const r = hypot(x, w) / F.r, a = Math.atan2(w, x) * F.spin; f += (.5 + .5 * sin(a * 2 + r * 8)) * .75 * smooth(1.35, .8, r) * smooth(.05, .3, r) + .5 * bell(r, .16); }
+      else if (F.t === JET && s > F.s && s < F.e) f -= .6 * span(u - c.line, F.w, 1);
+      else if (F.t === FACE) f += smooth(.72, 1, faceT(u)) * .6 * F.env(s) + .32 * bell(u - 9, 5) * F.env(s);
+    }
+    return f;
+  }
+  world(u, y, out, c) { return out.set(c.x + cos(c.th) * u, y, c.z + sin(c.th) * u); }
+}
+
+// ── set pieces: the vocabulary every print is written in ──
+const PIECES = {
+  open(c, d, len = 60) { c.run(len, {}, (x) => sin(x * .04) * 9); },
+  calm(c, d, len = 60) { const p = c.rand() * 9, a = c.run(len, { th: pick(c.rand, -.3, .3) }, (x) => sin(x * .05 + p) * 4); c.fishLine(a + 16, 5, 6); },
+  koi(c, d, len = 90) { const p = c.rand() * 9, a = c.run(len, { th: pick(c.rand, -.5, .5) }, (x) => sin(x * .055 + p) * c.cur.hw * .55); c.fishLine(a + 10, floor((len - 14) / 6), 6); },
+  garden(c, d, len = 120, dens = 1) {
+    const p = c.rand() * 99, a = c.run(len, { th: pick(c.rand, -.65, .65) }, (x) => (vnoise(p + x * .026) - .5) * 1.9 * c.cur.hw), put = [];
+    for (let s = a + 12; s < a + len - 8; s += 6.4 / dens) for (let k = 0; k < 2; k++) {
+      const r = pick(c.rand, .9, 1.7 + d * .9), ss = s + c.rand() * 4, u = pick(c.rand, -1, 1) * (c.at(ss).hw - .4);
+      let ok = true; for (let q = -r - 5; q <= r + 5; q += 2) if (abs(u - c.lineAt(ss + q)) < r + 2.75 - d * .35) ok = false;
+      for (const P of put) if (hypot(P[0] - ss, P[1] - u) < P[2] + r + (c.rand() < .3 ? -.4 : 3.6)) ok = false;
+      if (ok) { c.rock(ss, u, r); put.push([ss, u, r]); }
+    }
+    for (let s = a + 14; s < a + len - 34; s += 44) c.fishLine(s, 5, 5);
+  },
+  slalom(c, d, n = 4) {
+    const gap = 40 - d * 7, side = c.rand() < .5 ? 1 : -1, W = 3.9 - d * .5, gate = (i) => side * (i % 2 ? 1 : -1) * c.goal.hw * .5;
+    const a = c.run(gap * n + 26, { th: pick(c.rand, -.35, .35), hw: 10.5 }, (x) => gate(clamp(Math.round((x - 24) / gap), 0, n - 1)));
+    for (let i = 0; i < n; i++) { const s = a + 24 + i * gap, L = c.lineAt(s), hw = c.at(s).hw; for (let u = -hw + .6; u < hw; u += 2.9) if (abs(u - L) > W + 1) c.rock(s + pick(c.rand, -1.2, 1.2), u + pick(c.rand, -.3, .3), pick(c.rand, 1.2, 1.75)); c.fishLine(s - 6, 4, 4.5); }
+  },
+  jet(c, d, len = 120) {
+    const p = c.rand() * 9, a = c.run(len, { th: pick(c.rand, -.6, .6) }, (x) => sin(x * .043 + p) * c.cur.hw * .55); c.jet(a + 8, a + len - 4, 2.4, 7.5);
+    for (let s = a + 16; s < a + len - 14; s += 8.5) for (const k of [-1, 1]) if (c.rand() < .72) { const r = pick(c.rand, .9, 1.6 + d * .5), u = c.lineAt(s) + k * (r + 3.2 + c.rand() * 1.6 - d * .3); if (abs(u) < c.at(s).hw + .5 && abs(u - c.lineAt(s - 5)) > r + 2.5 && abs(u - c.lineAt(s + 5)) > r + 2.5) c.rock(s, u, r); }
+    c.fishLine(a + 20, floor((len - 40) / 7), 7);
+  },
+  train(c, d, len = 110, amp = .8 + d * .35, lam = 19) { const u = pick(c.rand, -.3, .3) * c.goal.hw, a = c.run(len, { th: pick(c.rand, -.35, .35) }, () => u); c.train(a + 4, a + len - 2, 6, amp, lam); for (let s = a + 4 + lam * 1.5; s < a + len - 16; s += lam) for (const q of [3, 7]) c.fish(s + q, c.lineAt(s + q), 1.9 + amp); },
+  kick(c, d, h = 1.5 + d * .4, over = d > .25) {
+    const u = pick(c.rand, -.5, .5) * c.goal.hw, a = c.run(78, { th: pick(c.rand, -.25, .25) }, () => u), s = a + 32; c.kick(s, c.lineAt(s), 3.6, h);
+    if (over) for (let k = -2; k <= 2; k++) c.rock(s + 10 + c.rand() * 2, c.lineAt(s) + k * 2.3, pick(c.rand, 1, 1.4), 1);
+    c.fishLine(s - 22, 3, 5); c.fishArc(s + 3, 19, 1.7 + h * .5, 5);
+  },
+  boom(c) { const u = pick(c.rand, -.4, .4) * c.goal.hw, a = c.run(72, { th: pick(c.rand, -.2, .2) }, () => u), s = a + 44; c.add({ t: BOOM, s, u: 0, h: .72 }, s - 10, s + 10); c.fishLine(s - 26, 3, 5); c.fishArc(s - 5, 13, 1.1, 4); },
+  rope(c, d, n = 1) { const u = pick(c.rand, -.5, .5) * c.goal.hw, a = c.run(46 + 26 * n, { th: pick(c.rand, -.2, .2) }, () => u); for (let i = 0; i < n; i++) { const s = a + 40 + i * 26; c.add({ t: BAR, s, u: 0, h: 1.62 }, s - 10, s + 10); c.fishLine(s - 6, 4, 4); } },
+  drop(c, d, h = 3 + d * 2) {
+    const u = pick(c.rand, -.5, .5) * c.goal.hw, a = c.run(34, { th: c.goal.th * .4 }, () => u), D = c.drop(a + 34, h); c.run(48, {}, () => u); const s = D.s + D.len + 3.2, L = c.lineAt(s), hw = c.at(s).hw;
+    for (const k of [-1, 1]) { const e = k * hw, i = L + k * 4.4, w = abs(e - i) / 2; if (w > 1.4 && (e - i) * k > 0) c.hole(s, (e + i) / 2, w - .6, .85 + d * .3); }
+    c.fishLine(a + 10, 3, 6); c.fishArc(D.s + 1, 12 + h, 1.2, 4);
+  },
+  whirls(c, d, n = 2) {
+    const side = c.rand() < .5 ? 1 : -1, sp = 46, a = c.run(sp * n + 24, { th: pick(c.rand, -.3, .3), hw: 13.5 }, (x) => side * (floor((x + 4) / sp) % 2 ? -1 : 1) * 6.2);
+    for (let i = 0; i < n; i++) { const s = a + 30 + i * sp, L = c.lineAt(s), r = 5.2 + d * 1.2, u = L - sign(L || 1) * (r + 2.6); c.whirl(s, u, r); for (let k = 0; k < 6; k++) { const q = -1.2 + k * .48; c.fish(s + sin(q) * r * 1.2, u + sign(L || 1) * cos(q) * r * .95); } }
+  },
+  logs(c, d, len = 130) {
+    const p = c.rand() * 9, a = c.run(len, { th: pick(c.rand, -.5, .5) }, (x) => sin(x * .04 + p) * c.cur.hw * .4);
+    for (let s = a + 24; s < a + len; s += 21 - d * 5) c.movers.push({ kind: "log", s, u: pick(c.rand, -.75, .75) * c.at(s).hw, vs: .34, yaw: pick(c.rand, -.6, .6), yv: pick(c.rand, -.15, .15), half: 2.7, r: .55, h: .62 });
+    c.fishLine(a + 14, 5, 6); c.fishLine(a + len * .55, 5, 6);
+  },
+  split(c, d, len = 110) {   // an island: the kicker and the long koi run on one side, slack water on the other
+    const side = c.rand() < .5 ? 1 : -1, a = c.run(len + 44, { th: pick(c.rand, -.4, .4), hw: 15 }, (x) => x < 14 || x > len + 14 ? side * 3 : side * 8);
+    for (let s = a + 34; s < a + len; s += 3.6) { const w = 1.7 + 1.5 * sin((s - a - 34) / (len - 34) * PI); c.rock(s, pick(c.rand, -.5, .5), w, w * (.9 + c.rand() * .7)); }
+    const m = a + len * .5; c.kick(m, side * 8, 3.2, 1.6); c.fishLine(a + 30, floor((m - a - 40) / 5), 5); c.fishArc(m + 3, 18, 2.3, 5);
+    for (let s = a + 44; s < a + len; s += 17) c.rock(s, -side * (c.rand() < .5 ? 5.8 : 12), pick(c.rand, .9, 1.3)); for (let i = 0; i < 4; i++) c.fish(a + 46 + i * 6, -side * 9);
+  },
+  bend(c, d, len = 110) { const k = c.goal.th > 0 ? -1 : 1, a = c.run(len, { th: k * .95 }, (x) => -k * 5.5 * smooth(6, 40, x)); c.jet(a + 14, a + len, 2.6, 6); c.fishLine(a + 22, floor((len - 26) / 6), 6); for (let s = a + 34; s < a + len; s += 19) c.rock(s, k * pick(c.rand, 1.5, 8), pick(c.rand, 1, 1.6)); },
+  falls(c, d, h = 13) { c.run(56, { th: 0, hw: 11 }, () => 0); const s = c.end, D = c.drop(s, h); D.big = true; c.lastFalls = s; c.gates.push(s - 3); c.koiAfter = [s + 2, 16 + h * .5]; c.fishLine(s - 34, 5, 6); },
+  boats(c, d, len = 180) {
+    const p = c.rand() * 9, a = c.run(len, {}, (x) => sin(x * .035 + p) * 12);
+    for (let s = a + 46; s < a + len; s += 33) c.movers.push({ kind: "boat", s, u: c.lineAt(s) + (c.rand() < .5 ? -1 : 1) * pick(c.rand, 6.5, 11), vs: .1, yaw: pick(c.rand, -.4, .4), yv: 0, half: 4.2, r: 1.15, h: 1.5 });
+    for (let s = a + 10; s < a + len - 26; s += 38) c.fishLine(s, 5, 5);
+  },
+};
+const SCRIPT = [
+  [["calm", 74], ["koi", 96], ["garden", 105, .62], ["boom"], ["train", 92, .62], ["rope"], ["garden", 110, .85], ["kick", 1.4, false], ["drop", 3], ["koi", 70]],
+  [["bend", 96], ["garden", 120, 1], ["drop", 3.6], ["slalom", 3], ["rope"], ["jet", 120], ["split", 104], ["boom"], ["garden", 90, 1.1], ["falls", 13]],
+  [["train", 122, 1], ["kick", 1.7, true], ["logs", 126], ["bend", 100], ["boom"], ["kick", 2, true], ["drop", 5], ["jet", 112], ["train", 116, 1.2], ["kick", 2.2, true]],
+  [["whirls", 1], ["garden", 116, 1.05], ["rope", 2], ["jet", 116], ["whirls", 2], ["slalom", 4], ["boom"], ["drop", 4.6], ["split", 104], ["whirls", 3]],
+  [["logs", 116], ["garden", 116, 1.3], ["train", 104, 1.2], ["boom"], ["rope", 2], ["bend", 100], ["slalom", 4], ["drop", 6], ["jet", 126], ["kick", 2.1, true], ["falls", 24]],
+];
+const HARD = [.05, .3, .45, .6, .85, 1];
+const stageGoal = (k) => ({ v: STAGES[k].V, ch: STAGES[k].chop, sw: STAGES[k].sea ? 1.5 : 0, wall: [4.5, 21, 7, 0, 25, -9][k], town: STAGES[k].night ? 1 : 0, ext: STAGES[k].sea ? 300 : 1.3, hw: [12.5, 11.5, 13, 12.5, 11.5, 27][k], slope: [.024, .03, .03, .022, .036, .002][k] });
+
+function writeStage(c, k, endless = -1) {
+  const s0 = c.end, goal = stageGoal(k), d = endless < 0 ? HARD[k] : clamp(.2 + endless * .12, 0, 1.15), belowFalls = s0 - c.lastFalls < 40;
+  if (endless > 0) goal.v += min(4, endless * .5); Object.assign(c.goal, goal); const st = { k, s0, s1: 0, d, belowFalls }; c.stages.push(st);
+  if (!belowFalls && s0 > 0) c.gates.push(s0);
+  if (STAGES[k].sea) writeSea(c);
+  else { PIECES.open(c, d, belowFalls ? 74 : 26); for (const [name, ...args] of endless < 0 ? SCRIPT[k] : randomScript(c.rand, d)) { PIECES[name](c, d, ...args); c.goal.hw = goal.hw; } }
+  if (belowFalls) c.fishArc(c.koiAfter[0], c.koiAfter[1], 1, 6);
+  st.s1 = c.end; return st;
+}
+function randomScript(r, d) {
+  const pool = ["garden", "slalom", "jet", "train", "kick", "boom", "rope", "drop", "whirls", "logs", "split", "bend", "garden"], out = []; let last = "";
+  while (out.length < 7) { const p = pool[floor(r() * pool.length)]; if (p !== last) out.push([last = p]); }
+  if (r() < .5) out.push(["falls", 11 + d * 8]); return out;
+}
+function writeSea(c) {
+  c.run(70, { th: 0 }, () => 0); PIECES.boats(c, 1, 210); PIECES.open(c, 1, 40);
+  // The Great Wave: the left side of the sea stands up and folds over the line.
+  const a = c.run(470, { th: 0, v: 19, sw: .35, ch: .16 }, (x) => -5 - 4 * sin(x * .022)), b = a + 470;
+  c.add({ t: FACE, s: a, h: 16, u: 0, env: (s) => smooth(a + 10, a + 120, s) * smooth(b + 40, b - 34, s) }, a, b + 60); c.wave = { a, b };
+  for (let s = a + 90; s < b - 60; s += 40) c.fishLine(s, 5, 5);
+  c.run(240, { v: 17 }, () => 0); c.kick(b - 6, 0, 24, 4.2, 19); c.finish = b - 6;
+}
+
+// ───────────────────────────── carving: geometry ─────────────────────────────
+class Tpl {
+  constructor() { this.pos = []; this.nor = []; this.dat = []; }
+  // tone runs from the bottom of the part to its top, which is how bokashi shading is wiped onto a block
+  add(geo, role, { p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1], tone = [0, 0], sway = [0, 0], flat = false, bend } = {}) {
+    const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position;
+    if (bend) for (let i = 0; i < P.count; i++) P.setXYZ(i, ...bend(P.getX(i), P.getY(i), P.getZ(i)));
+    if (flat) g.computeVertexNormals(); else if (bend) smoothNormals(g);
+    g.applyMatrix4(new THREE.Matrix4().compose(V3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), V3(...s))); g.computeBoundingBox();
+    const lo = g.boundingBox.min.y, hi = g.boundingBox.max.y, N = g.attributes.normal;
+    for (let i = 0; i < P.count; i++) { const y = P.getY(i), t = hi > lo ? (y - lo) / (hi - lo) : 0; this.pos.push(P.getX(i), y, P.getZ(i)); this.nor.push(N.getX(i), N.getY(i), N.getZ(i)); this.dat.push(role, lerp(tone[0], tone[1], t), 0, lerp(sway[0], sway[1], t)); }
+    return this;
+  }
+  done(id = .5) { this.n = this.pos.length / 3; for (let i = 2; i < this.dat.length; i += 4) this.dat[i] = id; for (const k of ["pos", "nor", "dat"]) this[k] = new Float32Array(this[k]); return this; }
+  geometry() { return inkGeometry(this.pos, this.nor, this.dat); }
+}
+function inkGeometry(pos, nor, dat) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(nor, 3)); g.setAttribute("aD", new THREE.BufferAttribute(dat, 4)); return g; }
+function smoothNormals(g) {
+  g.computeVertexNormals(); const P = g.attributes.position, N = g.attributes.normal, m = new Map();
+  for (let i = 0; i < P.count; i++) { const k = `${Math.round(P.getX(i) * 500)},${Math.round(P.getY(i) * 500)},${Math.round(P.getZ(i) * 500)}`; let e = m.get(k); if (!e) m.set(k, e = [0, 0, 0, []]); e[0] += N.getX(i); e[1] += N.getY(i); e[2] += N.getZ(i); e[3].push(i); }
+  for (const e of m.values()) { const l = hypot(e[0], e[1], e[2]) || 1; for (const i of e[3]) N.setXYZ(i, e[0] / l, e[1] / l, e[2] / l); }
+}
+const tpl = (f, id) => { const t = new Tpl(); f(t); return t.done(id); };
+const box = (x, y, z) => new THREE.BoxGeometry(x, y, z), cyl = (a, b, h, n = 7) => new THREE.CylinderGeometry(a, b, h, n), cone = (r, h, n = 8) => new THREE.ConeGeometry(r, h, n), ico = (r, d = 1) => new THREE.IcosahedronGeometry(r, d), ball = (r, a = 10, b = 8) => new THREE.SphereGeometry(r, a, b);
+const lathe = (pts, n) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), n);
+const lump = (amt, seed, f = 1.7) => (x, y, z) => { const k = 1 + (vnoise(x * f + seed, y * f + z * f * 1.3 + seed) - .5) * amt; return [x * k, y * k, z * k]; };
+const taper = (a, b) => (t) => lerp(a, b, t);
+// A tapered tube through points; the brush stroke every trunk, horn, whisker and foam finger is made of.
+function tube(points, radius, sides = 6, segs = points.length * 3, closed = false) {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => V3(...p)), closed), P = [], I = [], F = curve.computeFrenetFrames(segs, closed), v = V3();
+  for (let i = 0; i <= segs; i++) { const t = i / segs, r = typeof radius === "function" ? radius(t) : radius, N = F.normals[i], B = F.binormals[i]; curve.getPointAt(t, v); for (let k = 0; k <= sides; k++) { const a = k / sides * TAU, c = cos(a) * r, s = sin(a) * r; P.push(v.x + N.x * c + B.x * s, v.y + N.y * c + B.y * s, v.z + N.z * c + B.z * s); } }
+  for (let i = 0; i < segs; i++) for (let k = 0; k < sides; k++) { const a = i * (sides + 1) + k, b = a + sides + 1; I.push(a, a + 1, b, b, a + 1, b + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); const out = g.toNonIndexed(); smoothNormals(out); return out;
+}
+function shape(pts, depth = .1) { const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth, bevelEnabled: false }); g.translate(0, 0, -depth / 2); return g; }
+
+const T = {};
+function carveTemplates() {
+  const both = [-1, 1];
+  T.rocks = [0, 1, 2, 3].map((k) => tpl((t) => {
+    t.add(ico(1, 2), R.rock, { flat: true, tone: [.55, 0], bend: (x, y, z) => { const n = .72 + .55 * vnoise(x * 1.5 + k * 9, y * 1.8 + z * 1.5 + 40), q = Math.round(y * n * 3.4) / 3.4; return [x * n * 1.08, lerp(y * n, q, .55) * 1.05, z * n * 1.08]; } });
+    if (k % 2) t.add(ico(.52, 1), R.rock, { flat: true, tone: [.5, 0], p: [.62, -.25, .5], bend: lump(.6, k) });
+  }));
+  // matsu: a leaning trunk and flat clouds of needles
+  const pine = (seed, det) => tpl((t) => {
+    const q = mulberry(seed), lean = (q() - .5) * 2.4, n = 5; t.add(tube([[0, -.6, 0], [lean * .3, 1.6, .2], [lean * .1, 3.3, -.2], [lean * .9, 5.4, 0]], taper(.34, .1), det ? 6 : 4, det ? 8 : 4), R.wood, { tone: [.7, .1] });
+    for (let i = 0; i < n; i++) { const h = 2.3 + i * .92, a = q() * TAU, out = (1.7 - i * .3) * (i === n - 1 ? .2 : 1), w = 1.95 - i * .24, x = lean * (h / 6) * .8; t.add(ico(1, det), R.pine, { p: [x + cos(a) * out, h + .2, sin(a) * out], s: [w, .46, w * .8], tone: [.95, 0], sway: [.02, .05], bend: lump(.5, seed + i) }); if (det) t.add(tube([[lean * .2, h - .5, 0], [x + cos(a) * out * .8, h, sin(a) * out * .8]], taper(.12, .05), 4, 2), R.wood, { tone: [.5, .5] }); }
+  });
+  T.pine = [1, 2, 5].map((s) => pine(s, 1)); T.pineFar = [1, 2, 5].map((s) => pine(s, 0));
+  const cedar = (seed, n) => tpl((t) => {
+    t.add(cyl(.12, .42, 5, 6), R.wood, { p: [0, 1.7, 0], tone: [.6, 0] });
+    for (let i = 0; i < n; i++) t.add(new THREE.ConeGeometry(2.15 * (1 - i / (n + .6)), 3.3, 9, 1, true), R.pine, { p: [0, 4 + i * 1.75, 0], tone: [.05, .95], sway: [.02 + i * .012, .03 + i * .012], r: [0, i * .7, 0], flat: true, bend: (x, y, z) => { const a = Math.atan2(z, x) * 4.5 + seed, low = y < 0, k = low ? 1 + .2 * sin(a) : 1; return [x * k, y + (low ? .4 * cos(a) : 0), z * k]; } });
+  });
+  T.cedar = [cedar(1, 6), cedar(2, 7), cedar(3, 5)]; T.cedarFar = [cedar(1, 3), cedar(2, 4), cedar(3, 3)];
+  const maple = (seed, det) => tpl((t) => {
+    const q = mulberry(seed); t.add(tube([[0, -.5, 0], [.2, 1.2, .1], [-.15, 2.6, 0], [.3, 3.6, .1]], taper(.3, .12), 5, 5), R.wood, { tone: [.7, .2] });
+    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + q(), top = i === 5, o = top ? 0 : 1.35 + q() * .4; t.add(ico(1, det), R.leaf, { p: [cos(a) * o, 3.6 + q() * 1.2 + (top ? 1.2 : 0), sin(a) * o], s: [1.45, .95, 1.4], tone: [.95, 0], sway: [.03, .07], bend: lump(.65, seed + i * 3, 2.4) }); }
+  });
+  T.maple = [4, 9, 14].map((s) => maple(s, 1)); T.mapleFar = [4, 9, 14].map((s) => maple(s, 0));
+  T.willow = [3, 8].map((sd) => tpl((t) => {
+    const q = mulberry(sd); t.add(tube([[0, -.5, 0], [.4, 1.8, 0], [-.1, 3.6, .1]], taper(.36, .2), 6, 5), R.wood, { tone: [.7, .2] }); t.add(ico(1.5, 1), R.leaf, { p: [0, 4.3, 0], s: [1.2, .7, 1.2], tone: [.8, 0], bend: lump(.5, sd) });
+    for (let i = 0; i < 15; i++) { const a = i / 15 * TAU, o = 1.3 + q() * .8, L = 2 + q() * 1.5, x = cos(a) * o, z = sin(a) * o; t.add(tube([[x * .6, 4.6, z * .6], [x * 1.3, 4, z * 1.3], [x * 1.45, 4 - L, z * 1.45]], taper(.26, .07), 4, 4), R.leaf, { tone: [.95, .1], sway: [.16, .02] }); }
+  }));
+  T.torii = tpl((t) => {
+    for (const x of both) { t.add(cyl(.34, .42, 11, 12), R.red, { p: [x * 5.2, 5, 0], r: [0, 0, x * .035], tone: [.75, 0] }); t.add(cyl(.56, .62, 1.3, 12), R.ink, { p: [x * 5.38, .5, 0] }); }
+    const curved = (w, h, d) => new THREE.BoxGeometry(w, h, d, 12), up = (x, y, z) => [x, y + x * x * .013, z];
+    t.add(box(12.6, .55, .5), R.red, { p: [0, 7.9, 0], tone: [.4, 0] }); t.add(curved(15.2, .7, .8), R.red, { p: [0, 10.2, 0], tone: [.5, 0], bend: up, flat: true }); t.add(curved(16.4, .42, 1.25), R.ink, { p: [0, 10.8, 0], bend: up, flat: true });
+    t.add(box(1.5, 1.9, .3), R.ink, { p: [0, 9.05, .1] }); t.add(box(1.15, 1.5, .36), R.gold, { p: [0, 9.05, .1] });
+  });
+  T.lantern = tpl((t) => { t.add(cyl(.42, .5, .4, 6), R.stone, { p: [0, .1, 0], tone: [.5, 0] }); t.add(cyl(.2, .26, 1.3, 8), R.stone, { p: [0, .9, 0], tone: [.6, 0] }); t.add(cyl(.5, .3, .3, 6), R.stone, { p: [0, 1.6, 0] }); t.add(box(.55, .52, .55), R.glow, { p: [0, 1.98, 0] }); t.add(cone(.86, .6, 6), R.stone, { p: [0, 2.5, 0], tone: [.5, 0] }); t.add(ball(.13), R.stone, { p: [0, 2.85, 0] }); });
+  T.paper = tpl((t) => { t.add(ball(.42, 9, 7), R.glow, { s: [1, 1.18, 1], tone: [.75, .05] }); for (const y of both) t.add(cyl(.2, .2, .12, 8), R.ink, { p: [0, y * .5, 0] }); });
+  T.pole = tpl((t) => t.add(cyl(.09, .13, 7.4, 6), R.wood, { p: [0, 3.2, 0], tone: [.7, .1] }));
+  T.floatLamp = tpl((t) => { t.add(box(.95, .14, .95), R.wood, { p: [0, .05, 0] }); t.add(box(.66, .8, .66), R.glow, { p: [0, .5, 0], tone: [0, .7] }); for (const x of both) for (const z of both) t.add(box(.07, .92, .07), R.ink, { p: [x * .34, .5, z * .34] }); }, .35);
+  const roof = (t, role, w, d, h, y, over = .8, opt = {}) => t.add(shape([[-d / 2 - over, 0], [-d / 2 - over, .22], [-d * .22, h * .62], [0, h], [d * .22, h * .62], [d / 2 + over, .22], [d / 2 + over, 0], [0, h - .5]], w + over * 1.6), role, { p: [0, y, 0], r: [0, PI / 2, 0], tone: [.05, .7], ...opt });
+  const house = (w, floors, lit) => tpl((t) => {
+    let y = 0; for (let f = 0; f < floors; f++) {
+      const W = w - f * .9, H = f ? 2.5 : 3, D = 5.4 - f, n = floor(W / 1.7), top = f === floors - 1; t.add(box(W, H, D), f ? R.stone : R.wood, { p: [0, y + H / 2, 0], tone: [.55, .05] });
+      for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * 1.6; if ((i * 7 + f * 3 + lit) % 5) t.add(box(1.22, 1.45, .12), R.glow, { p: [x, y + H * .52, D / 2 + .02], tone: [.5, 0] }); t.add(box(.08, 1.5, .18), R.ink, { p: [x, y + H * .52, D / 2 + .05] }); }
+      y += H; roof(t, R.roof, W, D, top ? 2.1 : .95, y - .12); if (!top) y += .5;
+    }
+  });
+  T.house = [house(8, 1, 1), house(7.2, 2, 2), house(9, 2, 4)];
+  T.hut = tpl((t) => { t.add(box(5.2, 2.6, 4), R.wood, { p: [0, 1.2, 0], tone: [.7, .1] }); t.add(box(1.4, 1.2, .1), R.glow, { p: [-.9, 1.4, 2.04] }); t.add(box(1.1, 1.9, .1), R.ink, { p: [1.2, 1.1, 2.04] }); roof(t, R.straw, 5.2, 4, 3, 2.35, .9); roof(t, R.snow, 4.7, 3.7, 3, 2.62, .8, { tone: [.5, 0] }); });
+  T.pagoda = tpl((t) => {
+    let y = 0; for (let f = 0; f < 5; f++) { const w = 5.2 - f * .62; t.add(box(w * .72, 2.1, w * .72), R.red, { p: [0, y + 1, 0], tone: [.7, .1] }); t.add(box(w * .5, 1, w * .74), R.glow, { p: [0, y + 1.1, 0] }); t.add(new THREE.ConeGeometry(w, 1.35, 4, 3), R.roof, { p: [0, y + 2.55, 0], r: [0, PI / 4, 0], tone: [0, .8], flat: true, bend: (x, q, z) => [x, q + pow(hypot(x, z) / w, 3) * .6, z] }); y += 2.75; }
+    t.add(cyl(.05, .1, 3.6, 5), R.gold, { p: [0, y + 1.3, 0] }); for (let i = 0; i < 5; i++) t.add(cyl(.3 - i * .035, .3 - i * .035, .1, 8), R.gold, { p: [0, y + .8 + i * .4, 0] });
+  });
+  T.shrine = tpl((t) => { t.add(cyl(.6, .75, 1.6, 6), R.stone, { p: [0, .3, 0], tone: [.6, 0] }); t.add(box(1.5, 1.3, 1.3), R.red, { p: [0, 1.7, 0], tone: [.6, 0] }); roof(t, R.roof, 1.6, 1.5, 1.2, 2.3, .5); });
+  T.umbrella = [R.c4, R.c2, R.c1, R.c0].map((c, i) => tpl((t) => { t.add(cone(.42, 1.5, 8), i % 2 ? R.c0 : R.c3, { p: [0, .72, 0], tone: [.7, .1] }); t.add(new THREE.ConeGeometry(.95, .42, 12, 1, true), c, { p: [.1, 1.95, 0], r: [0, 0, -.12], tone: [.6, 0] }); t.add(cyl(.03, .03, 1.2, 4), R.ink, { p: [.1, 1.5, 0] }); }));
+  T.log = tpl((t) => {
+    t.add(cyl(.55, .55, 6.4, 10), R.wood, { r: [0, 0, PI / 2], tone: [.7, 0] }); for (const x of both) { t.add(cyl(.46, .46, .06, 10), R.straw, { p: [x * 3.22, 0, 0], r: [0, 0, PI / 2], tone: [.2, .2] }); t.add(cyl(.24, .24, .07, 8), R.wood, { p: [x * 3.24, 0, 0], r: [0, 0, PI / 2] }); }
+    t.add(tube([[1, .3, 0], [1.3, .9, .1], [1.2, 1.3, .3]], taper(.16, .06), 5, 4), R.wood, { tone: [.4, .4] });
+  }, .44);
+  // oshiokuri-bune, the fast fish boats under the wave
+  T.boat = tpl((t) => {
+    const hull = (w, y0, y1, role, tone) => t.add(new THREE.BoxGeometry(1, 1, 1, 4, 1, 14), role, { tone, bend: (x, y, z) => { const q = z * 2, tap = 1 - pow(abs(q), 2.6) * .93; return [x * w * tap * (y < 0 ? .62 : 1), (y < 0 ? y0 : y1) + pow(abs(q), 2.4) * (q < 0 ? 1.9 : 1.1), z * 9.4]; } });
+    hull(2.5, -.6, .75, R.wood, [.75, 0]); hull(2.05, .5, .82, R.ink, [0, 0]);
+    for (let i = 0; i < 4; i++) { const z = -1.9 + i * 1.35; t.add(ball(.38, 8, 6), R.c0, { p: [0, 1.05, z], s: [1.3, .95, 1.1], tone: [.8, 0] }); t.add(ball(.24, 8, 6), R.skin, { p: [0, 1.52, z - .28] }); t.add(cone(.3, .22, 8), R.c1, { p: [0, 1.72, z - .28] }); t.add(cyl(.05, .05, 5.6, 4), R.straw, { p: [0, .98, z + .2], r: [0, .3, PI / 2 + .12 * (i % 2 ? 1 : -1)] }); }
+  }, .61);
+  T.koi = tpl((t) => {
+    t.add(ball(1, 10, 8), R.koi, { s: [.27, .25, .82], tone: [.9, 0] }); t.add(ball(1, 8, 6), R.foam, { s: [.21, .1, .34], p: [0, .175, -.12] }); t.add(ball(1, 8, 6), R.foam, { s: [.2, .14, .16], p: [0, .1, -.62] }); t.add(ball(1, 7, 5), R.foam, { s: [.13, .08, .16], p: [.02, .15, .48] });
+    t.add(shape([[0, 0], [.5, .62], [.13, .42], [-.13, .42], [-.5, .62]], .05), R.koi, { p: [0, .02, .66], r: [PI / 2, 0, 0], tone: [.3, .3] }); t.add(shape([[-.3, 0], [.05, .3], [.35, 0]], .04), R.koi, { p: [0, .2, .05], r: [0, PI / 2, 0], tone: [.6, .6] });
+    for (const x of both) { t.add(shape([[0, 0], [x * .42, .3], [x * .1, .3]], .04), R.foam, { p: [x * .18, -.02, -.25], r: [PI / 2, 0, 0] }); t.add(ball(.045, 5, 4), R.ink, { p: [x * .16, .1, -.62] }); }
+  }, .72);
+  // one cluster of the Great Wave's claws: fingers that hook, and hook again
+  T.claws = [0, 1, 2].map((k) => tpl((t) => {
+    const q = mulberry(40 + k), limb = (x, y, z, a, L, rad, bend, depth) => { const pts = []; for (let i = 0; i <= 5; i++) { pts.push([x, y, z]); x += cos(a) * L / 5; y += sin(a) * L / 5; z += (q() - .5) * L * .1; a += bend / 5; if (depth && (i === 2 || i === 4)) for (const sd of both) limb(x, y, z + sd * rad * .5, a - .5 * sd, L * .42, rad * .5, bend * 1.3, depth - 1); } t.add(tube(pts, taper(rad, rad * .16), 5, 7), R.foam, { tone: [.55, 0] }); };
+    for (let i = 0; i < 5; i++) limb(0, 0, (i - 2) * .75 + q() * .3, -.1 - q() * .55, 2.1 + q() * 1.1, .4, -1.5 - q() * .9, i % 2 ? 0 : 1);
+    for (let i = 0; i < 5; i++) t.add(ball(.7, 7, 5), R.foam, { p: [-.4 + q() * .4, .1 + q() * .3, (i - 2) * .8], tone: [.6, 0] });
+  }));
+  T.raft = tpl((t) => {
+    const loop = [], N = 16, at = (i) => { const a = i / N * TAU, ca = cos(a), sa = sin(a), z = 2.15 * sign(sa) * pow(abs(sa), .72); return [1.12 * sign(ca) * pow(abs(ca), .62), .36 + pow(abs(z) / 2.15, 3.2) * (z < 0 ? .62 : .46), z]; };
+    for (let i = 0; i < N; i++) loop.push(at(i)); t.add(tube(loop, .39, 10, 56, true), R.raft, { tone: [.85, 0] });
+    for (const [a, b] of [[1.1, 2.3], [5.7, 6.9], [9.1, 10.3], [13.7, 14.9]]) t.add(tube([at(a), at((a + b) / 2), at(b)], .405, 10, 5), R.trim, { tone: [.7, 0] });
+    for (const z of [-.55, .75]) t.add(tube([[-1, .42, z], [0, .5, z], [1, .42, z]], .29, 8, 5), R.raft, { tone: [.9, .1] });
+    t.add(box(1.9, .1, 3.7), R.c0, { p: [0, .16, 0], tone: [.6, .6] }); t.add(cyl(.27, .27, .06, 14), R.trim, { p: [0, 1.12, -1.98], r: [-.45, 0, 0] }); t.add(cyl(.17, .17, .08, 3), R.raft, { p: [0, 1.135, -1.98], r: [-.45, 0, 0] });
+    for (const x of both) t.add(tube([[x * 1.52, .5, 1], [x * 1.6, .34, .5], [x * 1.53, .5, 0], [x * 1.6, .34, -.5], [x * 1.5, .5, -1]], .035, 4, 16), R.trim);
+  }, .82);
+  const crew = (coat, hat, big = 1) => tpl((t) => {
+    t.add(lathe([[.02, -.02], [.37, 0], [.35, .22], [.26, .56], [.12, .74], [.02, .76]], 10), coat, { tone: [.9, 0], s: [1.08 * big, big, .9 * big] }); t.add(cyl(.33 * big, .35 * big, .1, 10), R.ink, { p: [0, .27 * big, 0] });
+    for (const x of both) { t.add(tube([[x * .13, .74 * big, -.13], [x * .04, .47 * big, -.29], [x * -.03, .3, -.34]], .035, 4, 4), R.trim); t.add(tube([[x * .16, .06, .02], [x * .24, .12, -.42], [x * .22, -.1, -.6]], .11, 6, 4), R.ink); t.add(ball(.027, 5, 4), R.ink, { p: [x * .08, .95 * big, -.22] }); }
+    t.add(ball(.215, 12, 9), R.skin, { p: [0, .93 * big, -.02], tone: [.6, 0] });
+    if (hat === 0) { t.add(cone(.52, .3, 14), R.straw, { p: [0, 1.15 * big, 0], tone: [.75, 0] }); t.add(cyl(.53, .53, .03, 14), R.wood, { p: [0, big, 0] }); }
+    else if (hat === 1) { t.add(ball(.225, 10, 6), R.ink, { p: [0, .98 * big, .035], s: [1, .9, 1] }); t.add(cyl(.232, .232, .085, 12), R.trim, { p: [0, big, -.01] }); t.add(ball(.085, 6, 5), R.ink, { p: [0, 1.22 * big, .06], s: [.8, 1, 1.4] }); }
+    else { t.add(lathe([[.47, 0], [.4, .12], [.2, .24], [0, .27]], 14), R.straw, { p: [0, .99 * big, 0], tone: [.8, 0] }); t.add(cyl(.2, .22, .05, 10), R.red, { p: [0, 1.21 * big, 0] }); }
+  }, .2 + coat * .017);
+  T.crew = [crew(R.c1, 1), crew(R.c2, 0), crew(R.c3, 2), crew(R.c4, 1), crew(R.c0, 0, 1.12)];
+  T.arm = [R.c1, R.c2, R.c3, R.c4, R.c0].map((c) => tpl((t) => { t.add(cyl(.062, .1, 1, 6), R.skin, { p: [0, .5, 0], tone: [.3, .1] }); t.add(cyl(.12, .155, .55, 7), c, { p: [0, .27, 0], tone: [.5, .1] }); }, .57));
+  T.paddle = tpl((t) => { t.add(cyl(.036, .036, 1.75, 6), R.straw, { p: [0, -.85, 0] }); t.add(box(.3, .06, .06), R.straw); t.add(shape([[-.07, 0], [-.19, -.2], [-.18, -.66], [0, -.78], [.18, -.66], [.19, -.2], [.07, 0]], .05), R.red, { p: [0, -1.45, 0], tone: [0, .5] }); t.add(box(.3, .09, .062), R.trim, { p: [0, -1.94, 0] }); }, .66);
+  T.head = tpl((t) => {   // the dragon, facing -z
+    t.add(ico(1, 2), R.c3, { s: [.86, .72, 1.15], p: [0, .1, .2], tone: [.9, 0], bend: lump(.25, 3) }); t.add(ico(1, 2), R.c3, { s: [.62, .42, 1.15], p: [0, .14, -1.25], tone: [.8, 0], bend: (x, y, z) => [x * (1 - .25 * max(0, -z)), y + .22 * smooth(-.4, -1, z), z] });
+    t.add(ico(1, 1), R.c3, { s: [.5, .2, 1.05], p: [0, -.48, -1.05], r: [.26, 0, 0], tone: [.9, .3] }); t.add(ball(1, 8, 6), R.red, { s: [.4, .1, .85], p: [0, -.3, -1.05], r: [.18, 0, 0] });
+    for (const x of both) {
+      t.add(ball(.23, 10, 8), R.trim, { p: [x * .5, .48, -.52], s: [.8, 1, 1] }); t.add(ball(.105, 8, 6), R.ink, { p: [x * .63, .5, -.62] }); t.add(tube([[x * .3, .62, -.85], [x * .62, .82, -.5], [x * .82, .7, -.05]], taper(.17, .05), 5, 5), R.gold);
+      t.add(ball(.17, 7, 5), R.c3, { p: [x * .26, .44, -2.12] }); t.add(tube([[x * .3, .66, .35], [x * .5, 1.35, .9], [x * .55, 1.85, 1.75], [x * .9, 2.35, 2.2]], taper(.15, .03), 6, 9), R.gold, { tone: [.6, 0] }); t.add(tube([[x * .5, 1.4, 1], [x * .95, 1.75, 1.15], [x * 1.1, 2.1, 1.05]], taper(.09, .02), 5, 5), R.gold);
+      t.add(tube([[x * .34, .3, -2.1], [x * 1.3, .55, -2.2], [x * 2.1, .1, -1], [x * 2.6, .75, .3], [x * 2.5, 1.35, 1.6]], taper(.075, .018), 5, 16), R.gold); t.add(cone(.07, .5, 5), R.trim, { p: [x * .24, -.22, -2], r: [PI, 0, 0] });
+      for (let i = 0; i < 5; i++) t.add(tube([[x * .6, .35 - i * .22, .5], [x * (1.15 + i * .1), .5 - i * .3, 1.1], [x * (1.35 + i * .06), .3 - i * .33, 1.9 + i * .1]], taper(.2, .02), 5, 5), R.red, { tone: [.6, 0] });
+      for (let i = 0; i < 4; i++) t.add(cone(.065, .26, 5), R.trim, { p: [x * (.34 - i * .02), -.14, -.75 - i * .36], r: [PI, 0, 0] });
+    }
+    for (let i = 0; i < 6; i++) t.add(cone(.17, .85 - i * .05, 5), R.red, { p: [0, .85 - i * .03, -.15 + i * .36], r: [.85, 0, 0], tone: [.6, 0] });
+    for (let i = 0; i < 4; i++) t.add(tube([[(i - 1.5) * .14, -.6, -1.5], [(i - 1.5) * .2, -1.1, -1.35], [(i - 1.5) * .3, -1.4, -.9]], taper(.09, .015), 4, 4), R.trim);
+  }, .9);
+}
+const ropeTpl = (w, h) => tpl((t) => {   // shimenawa: twisted straw and paper lightning
+  const pts = []; for (let i = 0; i <= 8; i++) { const q = i / 8 * 2 - 1; pts.push([q * (w + .8), h + .45 + q * q * .55, 0]); } t.add(tube(pts, .3, 8, 26), R.straw, { tone: [.8, 0] });
+  const n = floor(w); for (let i = 0; i <= n; i++) { const x = (i / n * 2 - 1) * w * .94, y = h + .2 + (x / w) ** 2 * .5; t.add(shape([[0, 0], [.34, 0], [.5, -.3], [.24, -.3], [.42, -.62], [.1, -.62], [.2, -.32], [-.04, -.32]], .04), R.trim, { p: [x, y + .04, .1], sway: [.12, 0] }); if (i % 3 === 1) t.add(ball(.3, 8, 6), R.red, { p: [x + .8, y + .1, 0], s: [1, 1.1, 1.15] }); }
+  for (const x of [-1, 1]) t.add(cyl(.24, .3, 6, 8), R.red, { p: [x * (w + .7), 1, 0], tone: [.7, 0] });
+});
+const boomTpl = (w) => tpl((t) => {
+  const n = 4, L = w * 2 / n; for (let i = 0; i < n; i++) { const x = -w + (i + .5) * L; t.add(cyl(.5, .54, L - .25, 10), R.wood, { p: [x, .16, sin(i * 2.4) * .16], r: [0, .02 * (i % 2 ? 1 : -1), PI / 2], tone: [.7, 0] }); for (const q of [-.42, .42]) t.add(cyl(.57, .57, .3, 10), R.straw, { p: [x + q * L, .16, 0], r: [0, 0, PI / 2] }); t.add(cyl(.04, .05, 1.7, 4), R.ink, { p: [x, .9, 0] }); t.add(shape([[0, 0], [.75, -.2], [0, -.42]], .04), R.red, { p: [x, 1.72, 0] }); }
+});
+const bridgeTpl = (w, role) => tpl((t) => {
+  const arch = (x) => 6.4 + 2.1 * (1 - (x / w) ** 2), n = 22;
+  for (let i = 0; i < n; i++) { const x = (i + .5) / n * 2 * w - w; t.add(box(2 * w / n + .06, .32, 3), role, { p: [x, arch(x), 0], tone: [.7, .1], r: [0, 0, -4.2 * x / w / w] }); if (i % 3 === 1) for (const z of [-1.4, 1.4]) { t.add(box(.2, 1.3, .2), role, { p: [x, arch(x) + .75, z], tone: [.5, 0] }); if (role === R.red) t.add(ball(.17, 6, 5), R.gold, { p: [x, arch(x) + 1.5, z] }); } }
+  for (const z of [-1.4, 1.4]) { const pts = []; for (let i = 0; i <= 8; i++) { const x = (i / 8 * 2 - 1) * w; pts.push([x, arch(x) + 1.2, z]); } t.add(tube(pts, .1, 5, 20), role); }
+  for (const x of [-1, 1]) for (const z of [-1.1, 1.1]) t.add(cyl(.32, .36, 11, 8), role, { p: [x * (w - 2.6), 1.6, z], tone: [.85, .1] });
+});
+
+// ───────────────────────────── building the scroll, 40 m at a time ─────────────────────────────
+const CHUNK = 40, inkMat = inkMaterial(), landMat = inkMaterial({ TERRAIN: 1 }), koiMat = inkMaterial({ WIGGLE: 1 }), raftMat = inkMaterial({ RAFT: 1 });
+class Baker {
+  constructor(cap) { this.cap = cap; this.n = 0; this.p = new Float32Array(cap * 3); this.q = new Float32Array(cap * 3); this.d = new Float32Array(cap * 4); }
+  put(t, m, id, role) {
+    if (this.n + t.n > this.cap) return; const e = m.elements, { p, q, d } = this; let o = this.n * 3, w = this.n * 4;
+    for (let i = 0, j = 0, k = 0; i < t.n; i++, j += 3, k += 4, o += 3, w += 4) {
+      const x = t.pos[j], y = t.pos[j + 1], z = t.pos[j + 2], a = t.nor[j], b = t.nor[j + 1], c = t.nor[j + 2];
+      for (let r = 0; r < 3; r++) { p[o + r] = e[r] * x + e[4 + r] * y + e[8 + r] * z + e[12 + r]; q[o + r] = e[r] * a + e[4 + r] * b + e[8 + r] * c; }
+      d[w] = role ?? t.dat[k]; d[w + 1] = t.dat[k + 1]; d[w + 2] = id; d[w + 3] = t.dat[k + 3];
+    }
+    this.n += t.n;
+  }
+  geometry() { return inkGeometry(this.p.slice(0, this.n * 3), this.q.slice(0, this.n * 3), this.d.slice(0, this.n * 4)); }
+}
+const baker = new Baker(400000), M4 = new THREE.Matrix4(), Q1 = new THREE.Quaternion(), E1 = new THREE.Euler(), P1 = V3(), S1 = V3();
+const place = (x, y, z, ry = 0, sx = 1, sy = sx, sz = sx, rx = 0, rz = 0) => M4.compose(P1.set(x, y, z), Q1.setFromEuler(E1.set(rx, ry, rz, "YXZ")), S1.set(sx, sy, sz));
+
+const LAND = [0, .35, .9, 1.7, 2.8, 4.2, 6.2, 9, 13, 19, 28, 42, 64], tmpD = {}; let ridgeS = NaN, ridgeY = 0;
+function landY(course, s, side, d, c) {
+  if (s !== ridgeS) { ridgeS = s; ridgeY = 0; for (const o of [-22, -9, 0, 9, 22]) ridgeY += course.at(s + o, tmpD).y / 5; }
+  const u = side * c.hw, yw = c.y + course.tilt(c) * u + course.drops(s, u, c), n1 = vnoise(s * .033 + side * 50, d * .05), n2 = vnoise(s * .19 + side * 9, d * .27);
+  const wild = -1 + smooth(0, 1.5, d) * (1.45 + n2 * 1.1) + smooth(1.3 + n2 * 2, 5 + n1 * 7, d) * c.wall * (.5 + n1) + max(0, d - 6) * (.05 + .22 * n1) + n2 * 1.1 * smooth(2, 8, d);
+  const town = -1.2 + smooth(0, .4, d) * 3.3 + max(0, d - 17) * .3 * (.4 + n1);
+  return lerp(yw, max(yw, ridgeY), smooth(0, 7, d)) + lerp(wild, town, c.town);
+}
+const COLS = []; for (let i = 0; i <= 42; i++) COLS.push(i / 21 - 1);
+const EXT = [.012, .04, .11, .27, .55, 1];
+const LIP = [[-18, 12.6], [-20.5, 17], [-20.6, 21.5], [-18.2, 25.6], [-14, 28], [-9, 28.4], [-4.6, 26.6], [-1.6, 23.4], [-4, 27.6], [-9.4, 30.2], [-15.5, 30], [-23, 27], [-33, 18], [-47, 6], [-64, -1]];
+const lipAt = (s, e) => ({ curl: .35 + .65 * smooth(.3, 1, e), wob: sin(s * .09) * .8 * e + (vnoise(s * .3) - .5) * 1.2 });
+
+class Chunk {
+  constructor(course, i, scene) { this.group = new THREE.Group(); this.meshes = []; const s0 = i * CHUNK; this.water(course, s0); this.land(course, s0); this.props(course, s0); scene.add(this.group); }
+  mesh(g, m) { const o = new THREE.Mesh(g, m); g.computeBoundingSphere(); g.boundingSphere.radius += 4; o.matrixAutoUpdate = false; this.group.add(o); this.meshes.push(o); return o; }
+  sheet(rows, cols, attrs) { const g = new THREE.BufferGeometry(), idx = []; for (let r = 0; r < rows - 1; r++) for (let k = 0; k < cols - 1; k++) { const a = r * cols + k, b = a + cols; idx.push(a, a + 1, b, b, a + 1, b + 1); } for (const n in attrs) g.setAttribute(n, new THREE.BufferAttribute(attrs[n], attrs[n].length / rows / cols)); g.setIndex(idx); return this.mesh(g, waterMaterial); }
+  blank(N) { return { position: new Float32Array(N * 3), normal: new Float32Array(N * 3), aSU: new Float32Array(N * 4), aDyn: new Float32Array(N * 4), aFx: new Float32Array(N * 4), aSlope: new Float32Array(N * 2) }; }
+  water(course, s0) {
+    const rows = CHUNK / DS + 1, E = EXT.length, cols = COLS.length + E * 2, A = this.blank(rows * cols), H = new Float32Array((rows + 2) * cols), UU = new Float32Array((rows + 2) * cols), c = {}, fl = {}, tr = [0, 0];
+    for (let r = 0; r < rows + 2; r++) { const s = s0 + (r - 1) * DS; course.at(s, c); for (let k = 0; k < cols; k++) { const u = k < E ? -c.hw - EXT[E - 1 - k] * c.ext : k >= cols - E ? c.hw + EXT[k - cols + E] * c.ext : COLS[k - E] * c.hw; UU[r * cols + k] = u; H[r * cols + k] = course.still(s, u, c); } }
+    const face = course.wave && s0 + CHUNK > course.wave.a && s0 < course.wave.b + 40 ? course.feats.find((f) => f.t === FACE) : null;
+    for (let r = 0, o = 0; r < rows; r++) {
+      const s = s0 + r * DS, sea = course.at(s, c).ext > 20;
+      for (let k = 0; k < cols; k++, o++) {
+        const h = (r + 1) * cols + k, u = UU[h], a = h - (k > 0), b = h + (k < cols - 1), y = o * 4;
+        course.trainAt(s, u, c, tr); course.flow(s, u, c, fl); A.position.set([c.x + cos(c.th) * u, H[h], c.z + sin(c.th) * u], o * 3); A.normal[o * 3 + 1] = 1;
+        A.aSU.set([u, s, c.th, face && faceT(u) > .55 && face.env(s) > .3 ? 1 : 0], y); A.aDyn.set([c.ch * (sea ? 1 : smooth(1.12, .9, abs(u) / c.hw)), c.sw * (sea ? smooth(320, 160, abs(u)) : 1), tr[0], tr[1]], y); A.aFx.set([course.foam(s, u, c), fl.u, fl.s, 0], y);
+        A.aSlope[o * 2] = (H[h + cols] - H[h - cols]) / (2 * DS); A.aSlope[o * 2 + 1] = (H[b] - H[a]) / max(.01, UU[b] - UU[a]);
+      }
+    }
+    this.sheet(rows, cols, A); if (face) this.overhang(course, s0, face);
+  }
+  // The part of the Great Wave a heightfield cannot hold: the back, the lip and the curl over the river.
+  overhang(course, s0, f) {
+    const c = {}, rows = 41, K = 44, pts = new THREE.CatmullRomCurve3(LIP.map(([x, y]) => V3(x, y, 0))).getPoints(K), A = this.blank(rows * (K + 1));
+    for (let r = 0, i = 0; r < rows; r++) {
+      const s = s0 + r * CHUNK / (rows - 1), e = f.env(s), { curl, wob } = lipAt(s, e); course.at(s, c);
+      for (let k = 0; k <= K; k++, i++) {
+        const p = pts[k], q = pts[min(K, k + 1)], o = pts[max(0, k - 1)], t = k / K, over = smooth(.12, .5, t) * smooth(.95, .5, t), u = -19 + (p.x + 19) * (p.x > -19 ? curl : 1) + over * wob, ny = q.x - o.x, nx = o.y - q.y, l = hypot(nx, ny) || 1;
+        A.position.set([c.x + cos(c.th) * u, c.y + p.y * e - (e < .02 ? 3 : 0), c.z + sin(c.th) * u], i * 3); A.normal.set([-nx / l * cos(c.th), -ny / l, -nx / l * sin(c.th)], i * 3); A.aSU.set([s * .9, -t * 74, c.th, 2], i * 4); A.aFx.set([.95 * bell(t - .5, .075) + .12 + .3 * smooth(.62, .5, t) * smooth(.3, .5, t), 0, 9, 0], i * 4);
+      }
+    }
+    this.sheet(rows, K + 1, A);
+  }
+  land(course, s0) {
+    const c = course.at(s0), rows = 41, W = LAND.length; if (c.ext > 40 && c.wall < -5) return;
+    for (const side of [-1, 1]) {
+      const pos = new Float32Array(rows * W * 3), dat = new Float32Array(rows * W * 4), idx = [];
+      for (let r = 0; r < rows; r++) {
+        const s = s0 + r; course.at(s, c); let last = 0, ld = 0;
+        for (let k = 0; k < W; k++) { const d = LAND[k] * (c.ext > 5 ? 1 + c.ext * .05 : 1), u = side * (c.hw - .3 + d), y = landY(course, s, side, d, c) - (k === W - 1 ? 30 : 0), o = r * W + k, steep = k ? (y - last) / max(.2, d - ld) : 2; pos.set([c.x + cos(c.th) * u, y, c.z + sin(c.th) * u], o * 3); dat.set([R.land, clamp(d < 1.3 ? .9 : (steep - .35) * .95), .03 + (side + 1) * .02, 0], o * 4); last = y; ld = d; }
+      }
+      for (let r = 0; r < rows - 1; r++) for (let k = 0; k < W - 1; k++) { const a = r * W + k, b = a + W; if (side > 0) idx.push(a, a + 1, b, b, a + 1, b + 1); else idx.push(a, b, a + 1, b, b + 1, a + 1); }
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("aD", new THREE.BufferAttribute(dat, 4)); g.setIndex(idx); g.computeVertexNormals(); this.mesh(g, landMat);
+    }
+  }
+  props(course, s0) {
+    const c = {}, r = mulberry(s0 * 13 + 5), b = baker, v = V3(), any = (a) => a[floor(r() * a.length)]; b.n = 0; let id = .1; const nid = () => (id = (id + .1373) % .9) + .05;
+    const on = (s, side, d, sink = .15) => { course.at(s, c); return course.world(side * (c.hw + d), landY(course, s, side, d, c) - sink, v, c); };
+    const st = course.stages[course.at(s0 + 20, c).st] ?? course.stages[0], kind = st.k, S = STAGES[kind], here = (s) => s >= s0 && s < s0 + CHUNK;
+    const facing = (side) => -c.th - side * PI / 2;
+    const forest = (near, far, n) => { for (let i = 0; i < n; i++) { const s = s0 + r() * CHUNK, side = r() < .5 ? -1 : 1, d = 2.6 + pow(r(), 1.7) * 52, sc = (.75 + r() * .75) * (d > 20 ? 1.35 : 1); on(s, side, d, .4); b.put(any(d > 19 ? far : near), place(v.x, v.y, v.z, r() * TAU, sc, sc * (.9 + r() * .35)), nid()); } };
+    const lone = (t, chance, d0, d1, scale = 1) => { if (r() > chance) return; const side = r() < .5 ? -1 : 1; on(s0 + 6 + r() * 28, side, pick(r, d0, d1), .3); b.put(t, place(v.x, v.y, v.z, facing(side), scale), nid()); };
+    if (S.sea) { if (s0 - st.s0 < 90) forest(T.pine, T.pineFar, 10); }
+    else if (kind === 0) { forest(T.pine, T.pineFar, 26); forest(T.cedar, T.cedarFar, 8); lone(T.hut, .34, 5, 10); lone(T.lantern, .5, 1.8, 3, 1.1); }
+    else if (kind === 1) { forest(T.cedar, T.cedarFar, 38); forest(T.maple, T.mapleFar, 5); lone(T.shrine, .35, 1.8, 3); lone(T.lantern, .4, 1.8, 2.6); }
+    else if (kind === 2) { forest(T.maple, T.mapleFar, 32); forest(T.pine, T.pineFar, 8); lone(T.pagoda, .28, 13, 22, 1.25); lone(T.lantern, .5, 1.8, 3); lone(T.hut, .12, 6, 10); }
+    else if (kind === 3) {
+      for (const side of [-1, 1]) for (let s = s0 + 4; s < s0 + CHUNK - 2; s += 9.4 + r()) {
+        on(s, side, 6.6 + r() * 1.2, .1); if (r() < .86) b.put(any(T.house), place(v.x, v.y, v.z, facing(side), 1 + r() * .16), nid()); else b.put(T.willow[0], place(v.x, v.y, v.z, r() * 6, 1.15), nid());
+        const lamp = r() < .5; on(s + 4.5, side, 1.7, .1); b.put(lamp ? T.lantern : any(T.willow), place(v.x, v.y, v.z, r() * 6, lamp ? .8 : 1), nid()); on(s, side, 19 + r() * 9, .2); b.put(any(T.house), place(v.x, v.y, v.z, facing(side), 1.2), nid());
+      }
+      const p0 = V3(), p1 = V3(); for (const q of [s0 + 12, s0 + 33]) {
+        on(q, -1, 1.2); p0.copy(v); on(q + 3, 1, 1.2); p1.copy(v); for (const p of [p0, p1]) b.put(T.pole, place(p.x, p.y, p.z), nid());
+        const pts = []; for (let i = 0; i <= 10; i++) { const t = i / 10; pts.push([lerp(p0.x, p1.x, t), lerp(p0.y, p1.y, t) + 6.6 - 7.6 * t * (1 - t), lerp(p0.z, p1.z, t)]); if (i && i < 10) b.put(T.paper, place(pts[i][0], pts[i][1] - .75, pts[i][2], 0, 1.05), nid()); } b.put(tpl((t) => t.add(tube(pts, .035, 3, 10), R.ink)), M4.identity(), nid());
+      }
+    } else { forest(T.pine, T.pineFar, 22); forest(T.cedar, T.cedarFar, 14); lone(T.shrine, .3, 1.8, 3); lone(T.hut, .15, 5, 9); }
+    if (!S.sea) for (let i = 0; i < (kind === 3 ? 3 : 15); i++) { const s = s0 + r() * CHUNK, side = r() < .5 ? -1 : 1, z = .4 + r() * .95; course.at(s, c); course.world(side * (c.hw + .2 + r() * 1.4), c.y + course.drops(s, side * c.hw, c) + course.tilt(c) * side * c.hw - .1, v, c); b.put(any(T.rocks), place(v.x, v.y, v.z, r() * TAU, z * 1.2, z, z), nid()); }
+    // threads of water coming off the gorge walls
+    if (kind === 1 || kind === 4) for (const side of [-1, 1]) if (r() < .42) { const s = s0 + 5 + r() * 30, pts = [15, 9, 5.4, 2.6, .6].map((d) => { on(s, side, d, -.35); return [v.x, v.y, v.z]; }); if (pts[0][1] - pts[4][1] > 7) { b.put(tpl((t) => t.add(tube(pts, (q) => .55 + q * .65, 5, 12), R.foam, { tone: [.9, 0] })), M4.identity(), nid()); on(s, side, .2, 0); for (let i = 0; i < 5; i++) b.put(T.rocks[i % 4], place(v.x + r() * 3 - 1.5, v.y - .3, v.z + r() * 3 - 1.5, r() * 6, .7), nid(), R.foam); } }
+    for (const g of course.gates) if (here(g)) { course.at(g, c); b.put(T.torii, place(c.x, c.y - .8, c.z, -c.th, max(1.25, (c.hw + 1) / 5.4), 1.55, 1.3), nid()); }
+    let blocked = false; for (const f of course.feats) if (here(f.s)) { if (f.t === BAR || f.t === BOOM) { course.at(f.s, c); b.put(f.t === BAR ? ropeTpl(c.hw, f.h) : boomTpl(c.hw), place(c.x, c.y, c.z, -c.th), nid()); } blocked ||= f.t === BAR || f.t === BOOM || f.t === DROP; }
+    if (!S.sea && kind && (s0 / CHUNK) % 7 === 3 && !blocked) { course.at(s0 + 20, c); const w = c.hw + 3.4; b.put(bridgeTpl(w, kind === 4 ? R.wood : R.red), place(c.x, c.y, c.z, -c.th), nid()); for (let i = 0; i < 4; i++) { const x = -w * .55 + i * w * .34 + r(); b.put(T.umbrella[i], place(c.x + cos(c.th) * x, c.y + 6.6 + 2.1 * (1 - (x / w) ** 2), c.z + sin(c.th) * x, r() * 6, 1.1), nid()); } }
+    const wave = course.wave; if (wave && s0 + CHUNK > wave.a && s0 < wave.b + 40) {
+      const f = course.feats.find((q) => q.t === FACE); for (let s = s0; s < s0 + CHUNK; s += 2.3) { const e = f.env(s); if (e < .16) continue; course.at(s, c); const { curl, wob } = lipAt(s, e), z = (.75 + r() * .85) * (.35 + .65 * e); for (const [x, y, k] of r() < .6 ? [[17.2, 23.6, 1], [14.6, 26, .8]] : [[17.2, 23.6, 1]]) { course.world(-19 + x * curl + wob, c.y + y * e, v, c); b.put(any(T.claws), place(v.x, v.y, v.z, -c.th + (r() - .5) * .6, z * k), nid()); } }
+    }
+    if (b.n) this.mesh(b.geometry(), inkMat);
+  }
+  dispose(scene) { scene.remove(this.group); for (const m of this.meshes) m.geometry.dispose(); }
+}
+
+class Pool {
+  constructor(t, max, scene, mat = inkMat) { this.max = max; this.mesh = new THREE.InstancedMesh(t.geometry(), mat, max); this.mesh.frustumCulled = false; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.n = 0; scene.add(this.mesh); }
+  begin() { this.n = 0; }
+  push(m) { if (this.n < this.max) this.mesh.setMatrixAt(this.n++, m); }
+  end() { this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (this.n) this.mesh.instanceMatrix.needsUpdate = true; }
+}
+
+// ───────────────────────────── sound: background music from a small festival band, and a large river ─────────────────────────────
+// Instruments are carved into buffers once (drum skins, plucked strings, voices, a temple bell) and played live;
+// the shakuhachi, the river and the dragon are oscillators and filters that follow the raft in real time.
+const YO = [0, 2, 5, 7, 9], HIRA = [0, 2, 3, 7, 8], IN = [0, 1, 5, 7, 8], RYU = [0, 4, 5, 7, 11];
+// Melody digits are scale degrees, "-" holds, "." breathes. Drums: O don, o soft don, x shime, k rim, c kane.
+const SONGS = [
+  { root: 62, scale: YO, base: .22, koto: ["0.2.4.2.5.4.2.4.", "1.3.4.3.6.4.3.1.", "0.2.4.5.7.5.4.2.", "1.3.5.3.4.3.1.0."], flute: ["7-----6-5---4---5-------........", "4---5-7-------6-5---4-2-........", "9-----8-7---5-7-----5-4---2-----", "4---2-1-0-----------............"], low: ["O.........o.....", "O.....o...o....."], high: ["....k.......k...", "....k.....k.k..."] },
+  { root: 57, scale: HIRA, base: .34, koto: ["0.4.2.4.5.4.2.1.", "0.4.2.4.7.5.4.2.", "1.5.3.5.6.5.3.1.", "2.4.5.4.2.1.0.1."], flute: ["5---4-2---1-2-------....4-5-----", "7-----5-4---5-4-2-------........", "8---7-5---7-8---9-------7-5-----", "4-5-4-2-1-2-0-------............"], low: ["O.....o.O.......", "O..o..O.....o.o."], high: ["..x...x...x.x.x.", "..x.x.x...x.xxx."] },
+  { root: 62, scale: YO, base: .48, koto: ["4.455.4.2.4.5.7.", "4.455.4.2.1.0...", "7.775.7.9.7.5.4.", "5.542.4.2.1.0.2."], flute: ["7---7-9-7-5-7---5-4-5---4-2-----", "4---4-5-7-5-4---2-1-2-------....", "9---9-b-9-7-9---7-5-7---9-------", "7-5-4-5-7-5-4-2-1-2-4-----0-----"], low: ["O..o..O...O.o...", "O..o..O.O.o.O.o."], high: ["x.xxx.xxx.xxx.xx", "x.xxx.xxxxx.x.xx"], bell: "c...c.c.c...c.cc" },
+  { root: 60, scale: RYU, base: .42, koto: ["0.2.4.2.3.2.4.5.", "7.5.4.2.3.2.0.2.", "0.4.2.4.5.7.5.4.", "9.7.5.4.3.2.0..."], flute: ["5-----7-5-4-3---2-------....2-3-", "4-----5-7---5-4-5-------........", "9-----7-8-7-5---4---3-2---------", "3---2-0-----2---0-------........"], low: ["O.....O.o...O...", "O...o.O.....O.oo"], high: ["..x.x...x.x...x.", "..x.x...x.x.xxx."], bell: "c..c..c.c..c..c." },
+  { root: 55, scale: IN, base: .62, koto: ["0.0.4.0.5.0.4.1.", "0.0.4.0.7.5.4.1.", "0.0.6.0.5.0.4.3.", "1.1.4.1.5.4.1.0."], flute: ["5-------6---5---4-1---0-----....", "7-------8-7-6---5-----------....", "9---8---7---6-5-------6-5-4-----", "1---4---5-4-1---0-----------...."], low: ["O.O...O.O.O...oo", "O.O.o.O.O.OoO.OO"], high: ["xxx.xx.xxxx.xx.x", "xx.xxx.xxx.xxxxx"] },
+  { root: 57, scale: HIRA, base: .7, koto: ["0.2.4.5.7.5.4.2.", "0.3.4.6.8.6.4.3.", "1.3.5.7.9.7.5.3.", "2.4.6.7.9.a.9.7."], flute: ["5---7---9-------8-7-5-7---------", "a---9-7-9-------7-5-4-5---------", "c-------b---a---9-------7---9---", "a---9---7---5---7-------5-------"], low: ["O...O.o.O...O.oo", "O..oO..oO..oOOOO"], high: ["x.xxx.xxx.xxx.xx", "xxxxx.xxxxx.xxxx"], bell: "c.....c.....c..." },
+];
+const audio = {
+  ctx: null, muted: false, B: {}, step: 0, nextT: 0, bpm: 92, song: 0, intensity: 0, duck: 1, koiRun: 0, koiT: 0,
+  start() {
+    if (this.ctx) { this.ctx.resume(); return; } const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    const x = this.ctx = new AC(), gain = (v, to) => { const g = x.createGain(); g.gain.value = v; g.connect(to); return g; };
+    const comp = x.createDynamicsCompressor(); comp.threshold.value = -15; comp.ratio.value = 5; comp.attack.value = .004; comp.release.value = .2; comp.connect(gain(.74, x.destination));
+    this.master = gain(this.muted ? 0 : .9, comp); this.music = gain(.62, this.master); this.sfx = gain(.85, this.master);
+    this.wash = x.createBiquadFilter(); this.wash.type = "lowpass"; this.wash.frequency.value = 9000; this.wash.connect(this.master); this.river = gain(1, this.wash);
+    const len = x.sampleRate * 2.1 | 0, ir = x.createBuffer(2, len, x.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let lp = 0; for (let i = 0; i < len; i++) { const t = i / len; lp += ((Math.random() * 2 - 1) - lp) * (.75 - .6 * t); d[i] = lp * pow(1 - t, 2.7) * (i < 900 ? i / 900 : 1); } }
+    const verb = x.createConvolver(); verb.buffer = ir; verb.connect(this.master); this.hall = gain(.4, verb); this.bake(); this.flow(); this.nextT = x.currentTime + .1;
+  },
+  bake() {
+    const x = this.ctx, sr = x.sampleRate, make = (name, sec, f) => { const n = sr * sec | 0, b = x.createBuffer(1, n, sr), d = b.getChannelData(0); let pk = 0; const g = f(n); for (let i = 0; i < n; i++) { d[i] = g(i / sr, i); pk = max(pk, abs(d[i])); } for (let i = 0; i < n; i++) d[i] *= .95 / (pk || 1) * min(1, (n - i) / 300); this.B[name] = b; };
+    const noise = () => Math.random() * 2 - 1, drum = (f0, f1, k, dec, hit) => () => { let ph = 0, lp = 0; return (t) => { ph += (f0 + f1 * exp(-t * k)) / sr * TAU; lp += (noise() - lp) * .16; return sin(ph) * exp(-t * dec) + .35 * sin(ph * 1.58) * exp(-t * dec * 2.4) + lp * exp(-t * 48) * hit; }; };
+    make("don", 1.3, drum(50, 74, 25, 4.2, 1.5)); make("doko", .7, drum(78, 60, 34, 8, 1)); make("shime", .24, () => { let ph = 0, hp = 0, last = 0; return (t) => { ph += (330 + 130 * exp(-t * 60)) / sr * TAU; const n = noise(); hp = .8 * (hp + n - last); last = n; return sin(ph) * exp(-t * 26) + hp * exp(-t * 42) * .6; }; });
+    make("rim", .09, () => (t) => (sin(t * TAU * 1150) + .7 * sin(t * TAU * 1790)) * exp(-t * 80)); make("clap", .3, () => (t) => (sin(t * TAU * 2050) + .8 * sin(t * TAU * 3170) + .4 * sin(t * TAU * 4420)) * exp(-t * 34));
+    make("kane", .3, () => (t) => (sin(t * TAU * 2480) + sin(t * TAU * 3710) * .8 + sin(t * TAU * 5190) * .6 + sin(t * TAU * 6630) * .4) * exp(-t * 19));
+    make("bell", 6, () => (t) => [[.5, .6, .35], [1, 1, .5], [1.006, .7, .55], [2.01, .5, .9], [2.42, .36, 1.3], [3.03, .3, 1.8], [4.2, .2, 3], [5.43, .14, 5]].reduce((a, [f, g, k]) => a + g * sin(t * TAU * 131 * f) * exp(-t * k), 0) + noise() * exp(-t * 90) * .4);
+    const pluck = (f, bright, decay, buzz) => (n) => { const N = Math.round(sr / f), ring = new Float32Array(N); let p = 0; for (let i = 0; i < N; i++) { p += (noise() - p) * bright; ring[i] = p * (i / N < .17 ? 1.5 : 1); } let j = 0, lp = 0; return (t) => { const v = ring[j], nx = ring[(j + 1) % N]; ring[j] = (v * .5 + nx * .5) * decay; j = (j + 1) % N; lp += (v - lp) * .8; return buzz ? Math.tanh(lp * 3) * .6 * exp(-t * 3) : lp; }; };
+    make("koto", 2.4, pluck(220, .75, .9975)); make("kotoHi", 1.6, pluck(440, .8, .9965)); make("shami", .8, pluck(220, .95, .985, 1));
+    // voices: a buzzing glottis pushed through two vowels
+    const voice = (f0, f1, from, to, breath) => (n) => { let ph = 0; const s = [[0, 0], [0, 0], [0, 0]]; return (t, i) => { const q = i / n, f = lerp(f0, f1, q) * (1 + .012 * sin(t * 36)); ph = (ph + f / sr) % 1; const src = (1 - 2 * ph) * .6 + (ph < .1 ? 1 : 0) + noise() * breath; let o = 0; for (let k = 0; k < 3; k++) { const fc = lerp(from[k], to[k], smooth(.1, .6, q)), bw = 80 + k * 50, r = exp(-PI * bw / sr), y = src * (1 - r) + 2 * r * cos(TAU * fc / sr) * s[k][0] - r * r * s[k][1]; s[k][1] = s[k][0]; s[k][0] = y; o += y * [1, .7, .35][k]; } return o * min(1, t * 60) * pow(1 - q, .8); }; };
+    make("hai", .34, voice(230, 190, [750, 1300, 2600], [330, 2100, 2900], .12)); make("yo", .42, voice(170, 250, [320, 2000, 2800], [480, 850, 2500], .08)); make("sei", .3, voice(200, 230, [420, 1900, 2600], [340, 2200, 2900], .3)); make("ya", .5, voice(260, 170, [320, 2100, 2900], [780, 1250, 2600], .1));
+    make("aah", .85, voice(420, 250, [820, 1300, 2700], [700, 1100, 2500], .16)); make("woo", .9, voice(300, 560, [330, 800, 2300], [360, 900, 2400], .06));
+    make("splash", 1.1, () => { let a = 0, b = 0; return (t) => { const n = noise(), k = .06 + .55 * exp(-t * 6); a += (n - a) * k; b += (a - b) * .02; return (a - b) * min(1, t * 90) * exp(-t * 4.2); }; }); make("dip", .3, () => { let a = 0, b = 0; return (t) => { a += (noise() - a) * .22; b += (a - b) * .05; return (a - b) * sin(min(1, t / .06) * PI / 2) * exp(-t * 15); }; });
+    make("thud", .4, () => { let ph = 0, a = 0; return (t) => { ph += (70 + 110 * exp(-t * 30)) / sr * TAU; a += (noise() - a) * .3; return sin(ph) * exp(-t * 11) + a * exp(-t * 30); }; });
+    make("thunder", 3.6, () => { let a = 0, b = 0; return (t) => { a += (noise() - a) * (.02 + .5 * exp(-t * 9)); b += (a - b) * .4; return b * (exp(-t * 1.1) * (.7 + .5 * sin(t * 13 + 3 * sin(t * 5))) + exp(-t * 14) * 1.5); }; });
+    make("water", 4, () => { let a = 0, b = 0, c = 0; return () => { const n = noise(); a = .985 * a + n * .06; b += (n - b) * .4; c = .7 * a + .5 * b; return c; }; });
+  },
+  flow() {
+    const x = this.ctx, loop = (type, f, q, rate, off) => { const s = x.createBufferSource(); s.buffer = this.B.water; s.loop = true; s.playbackRate.value = rate; const flt = x.createBiquadFilter(); flt.type = type; flt.frequency.value = f; flt.Q.value = q; const g = x.createGain(); g.gain.value = 0; s.connect(flt).connect(g).connect(this.river); s.start(0, off); return { g: g.gain, f: flt.frequency }; };
+    this.roar = loop("lowpass", 380, .4, .8, 0); this.hiss = loop("bandpass", 2300, .5, 1.1, 1.3); this.fallsV = loop("lowpass", 150, .8, .55, 2.2);
+    const o = x.createOscillator(), o2 = x.createOscillator(), g = x.createGain(), f = x.createBiquadFilter(); o.type = "sawtooth"; o2.type = "square"; o.frequency.value = 55; o2.frequency.value = 55.6; f.type = "lowpass"; f.frequency.value = 420; f.Q.value = 5; g.gain.value = 0; o.connect(f); o2.connect(f); f.connect(g).connect(this.sfx); g.connect(this.hall); o.start(); o2.start(); this.growl = { g: g.gain, f: f.frequency };
+  },
+  play(name, { v = 1, rate = 1, pan = 0, at = 0, bus = this.sfx, hall = .25 } = {}) {
+    const x = this.ctx; if (!x || !this.B[name]) return; const s = x.createBufferSource(), g = x.createGain(), p = x.createStereoPanner(); s.buffer = this.B[name]; s.playbackRate.value = rate; g.gain.value = v; p.pan.value = clamp(pan, -1, 1); s.connect(g).connect(p).connect(bus); if (hall) { const h = x.createGain(); h.gain.value = hall; p.connect(h).connect(this.hall); } s.start(max(x.currentTime, at));
+  },
+  freq(song, deg, oct = 0) { const n = song.scale.length; return 440 * pow(2, (song.root + song.scale[deg % n] + 12 * floor(deg / n) + oct * 12 - 69) / 12); },
+  string(song, deg, at, v, oct = 0) { const f = this.freq(song, deg, oct), hi = f > 380; this.play(hi ? "kotoHi" : "koto", { v, rate: f / (hi ? 440 : 220), at, bus: this.music, hall: .4, pan: (deg - 4) * .07 }); },
+  flute(song, deg, at, dur, v) {   // shakuhachi: a sine with breath, a scoop into the note and vibrato that arrives late
+    const x = this.ctx, f = this.freq(song, deg, 0), o = x.createOscillator(), o2 = x.createOscillator(), g = x.createGain(), g2 = x.createGain(), lfo = x.createOscillator(), lg = x.createGain(), n = x.createBufferSource(), nf = x.createBiquadFilter(), ng = x.createGain();
+    o2.type = "triangle"; for (const [q, m] of [[o, 1], [o2, 2.002]]) { q.frequency.setValueAtTime(f * m * .955, at); q.frequency.exponentialRampToValueAtTime(f * m, at + .09); lg.connect(q.frequency); q.start(at); q.stop(at + dur + .2); }
+    lfo.frequency.value = 5.3; lg.gain.setValueAtTime(0, at); lg.gain.linearRampToValueAtTime(f * .011, at + max(.25, dur)); lfo.connect(lg); lfo.start(at); lfo.stop(at + dur + .2);
+    g2.gain.value = .16; o.connect(g); o2.connect(g2).connect(g); n.buffer = this.B.water; n.loop = true; nf.type = "bandpass"; nf.frequency.value = f * 2; nf.Q.value = 3; ng.gain.value = .55; n.connect(nf).connect(ng).connect(g); n.start(at, Math.random() * 2); n.stop(at + dur + .2);
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + .05); g.gain.setTargetAtTime(v * .72, at + .06, .2); g.gain.setTargetAtTime(0, at + dur * .93, .05); g.connect(this.music); const h = x.createGain(); h.gain.value = .8; g.connect(h).connect(this.hall);
+  },
+  beat() { return this.ctx && this.ctx.state === "running" ? this.step / 4 - (this.nextT - this.ctx.currentTime) * this.bpm / 60 : null; },
+  setSong(k) { if (k !== this.song || !this.step) { this.song = k; this.bpm = STAGES[k].bpm; this.step = 0; if (this.ctx) this.nextT = max(this.ctx.currentTime + .06, this.nextT); } },
+  // The band thickens with the water: strings and flute in the calm, skins as it speeds up, everyone for the dragon.
+  sequence() {
+    const x = this.ctx; if (!x || x.state !== "running") return; if (this.nextT < x.currentTime - .5) this.nextT = x.currentTime + .05;
+    while (this.nextT < x.currentTime + .16) {
+      const S = SONGS[this.song], st = this.step, t = this.nextT, i = st % 16, bar = floor(st / 16), I = this.intensity, sp = 60 / this.bpm / 4, dig = (c) => parseInt(c, 16), dragon = game.raft?.dragon > 0;
+      const k = S.koto[bar % 4][i]; if (k !== ".") { const v = (i % 4 ? .3 : .42) * (1 - .25 * clamp(I)); this.string(S, dig(k), t, v, 0); if (i % 8 === 0) this.string(S, dig(k) % 5, t, v * .9, -1); if (I > .55) this.play("shami", { v: .24, rate: this.freq(S, dig(k), 0) / 220, at: t, bus: this.music, hall: .15, pan: .35 }); }
+      const phrase = floor(bar / 2) % 8, fl = S.flute[phrase % 4], j = st % 32, c = fl[j]; if ((phrase < 4 || I > .7) && c !== "." && c !== "-") { let L = 1; while (fl[j + L] === "-") L++; this.flute(S, dig(c), t, L * sp, .17 + .05 * clamp(I)); }
+      const d = (dragon ? "O.oOO.oOO.oOO.OO" : S.low[bar % 4 === 3 ? 1 : 0])[i], lv = smooth(.05, .5, I); if (d === "O" && lv > .02) this.play("don", { v: (.42 + .5 * lv) * (i ? .85 : 1), at: t, bus: this.music, hall: .3, rate: .98 + .04 * Math.random() }); if (d === "o" && I > .25) this.play("doko", { v: .5 * lv, at: t, bus: this.music, pan: -.25, rate: 1 + .06 * Math.random() });
+      const h = S.high[bar % 4 === 3 ? 1 : 0][i], hv = smooth(.28, .75, I); if (h === "k") this.play("rim", { v: .22, at: t, bus: this.music, pan: .3 }); if (h === "x" && hv > .03) this.play("shime", { v: (i % 4 ? .2 : .36) * hv, at: t, bus: this.music, pan: .28, hall: .12, rate: .97 + .06 * Math.random() });
+      if ((S.bell?.[i] === "c" || (dragon && i % 2 === 0)) && I > .45) this.play("kane", { v: .1 * (i % 4 ? .7 : 1.2), at: t, bus: this.music, pan: -.4, rate: i % 4 ? 1.06 : 1 });
+      if (I > .8 && bar % 4 === 3 && (i === 8 || i === 12)) this.play(i === 8 ? "sei" : "ya", { v: .34, at: t, bus: this.music, hall: .5, pan: -.1 });
+      this.step++; this.nextT += sp;
+    }
+  },
+  follow(dt, o) {   // o: turbulence, air, falls, dragon, intensity
+    const x = this.ctx; if (!x) return; const t = x.currentTime, set = (p, v, k = .08) => p.setTargetAtTime(v, t, k); this.intensity = damp(this.intensity, o.intensity, .9, dt);
+    set(this.roar.g, .12 + .5 * o.rough); set(this.roar.f, 260 + 700 * o.rough); set(this.hiss.g, .035 + .3 * o.rough * o.rough); set(this.hiss.f, 1700 + 1900 * o.rough); set(this.fallsV.g, 1.5 * o.falls, .2); set(this.wash.frequency, o.air ? 480 : 9500, o.air ? .07 : .025); set(this.river.gain, (o.air ? .42 : 1) * o.level);
+    set(this.growl.g, o.dragon ? .1 : 0, .15); set(this.growl.f, 260 + 340 * (1 + sin(t * 4.4)), .05); set(this.music.gain, o.quiet ? .34 : .62, .3);
+  },
+  mute(on) { this.muted = on; if (this.ctx) this.master.gain.setTargetAtTime(on ? 0 : .9, this.ctx.currentTime, .03); },
+  // Everything that happens on the river has a sound of its own.
+  cue(name, o = {}) {
+    if (!this.ctx) return; const S = SONGS[this.song], t = this.ctx.currentTime, pan = o.pan ?? 0, R1 = () => .94 + Math.random() * .12;
+    switch (name) {
+      case "ui": this.play("clap", { v: .5, hall: .5 }); break;
+      case "stroke": this.play("dip", { v: .24 * (o.v ?? 1), rate: R1(), pan, hall: .05 }); break;
+      case "koi": this.koiRun = t - this.koiT < 1.3 ? this.koiRun + 1 : 0; this.koiT = t; this.string(S, 5 + this.koiRun % 10, t, .62, 0); this.string(S, 7 + this.koiRun % 10, t + .05, .3, 0); this.play("dip", { v: .2, rate: 1.7, pan }); break;
+      case "bump": this.play("thud", { v: .4, rate: 1.5 * R1(), pan }); break;
+      case "hit": this.play("thud", { v: 1, rate: R1(), pan }); this.play("splash", { v: .5, pan }); this.play("don", { v: .6, rate: .8 }); break;
+      case "eject": this.play("aah", { v: .55, rate: R1() * 1.1, pan, hall: .5 }); break;
+      case "rescue": this.play("yo", { v: .55, hall: .4 }); this.play("hai", { v: .5, at: t + .22, rate: 1.1 }); [4, 6, 7, 9].forEach((d, i) => this.string(S, d, t + i * .07, .5)); break;
+      case "leap": this.play(o.perfect ? "ya" : "hai", { v: o.perfect ? .62 : .34, rate: R1(), hall: .35 }); this.play("splash", { v: .3, rate: 1.7 }); if (o.perfect) this.string(S, 9, t, .5); break;
+      case "land": this.play("splash", { v: min(1, .3 + o.power * .09), rate: 1.25 - min(.55, o.power * .04) }); if (o.power > 5) this.play("don", { v: min(1, o.power * .08) }); break;
+      case "trick": this.play("clap", { v: .34, rate: 1.2 }); [5, 7, 9, 10, 12].slice(0, 2 + (o.level ?? 1)).forEach((d, i) => this.string(S, d, t + i * .055, .46)); if (o.level > 2) this.play("woo", { v: .4, hall: .6 }); break;
+      case "duck": this.play("clap", { v: .3 }); this.string(S, 6, t, .4); break;
+      case "near": this.play("shime", { v: .4, rate: 1.4, pan }); break;
+      case "smash": this.play("thud", { v: .9, rate: .8 * R1(), pan }); this.play("splash", { v: .7, rate: .8, pan }); this.play("clap", { v: .4, rate: .5 }); break;
+      case "gate": this.play("bell", { v: .6, hall: .7 }); this.play("clap", { v: .5, at: t + .02 }); this.play("clap", { v: .5, at: t + .28 }); break;
+      case "ready": [0, 2, 4, 5, 7, 9, 10].forEach((d, i) => this.string(S, d, t + i * .045, .42)); this.play("kane", { v: .3 }); break;
+      case "dragon": this.play("thunder", { v: .75, rate: 1.5 }); this.play("ya", { v: .8, rate: .42, hall: .9 }); this.play("aah", { v: .6, rate: .3, hall: .9 }); this.play("don", { v: 1 }); break;
+      case "thunder": this.play("thunder", { v: .7 * o.v, rate: .8 + Math.random() * .3, pan }); break;
+      case "burst": this.play("don", { v: .22, rate: 1.5 + Math.random() * .6, pan, hall: .9 }); this.play("splash", { v: .1, rate: 2.4, at: t + .1, pan, hall: .7 }); break;
+      case "claw": this.play("splash", { v: .9, rate: .6, pan, hall: .5 }); this.play("don", { v: .8, rate: .7, pan }); break;
+      case "swirl": this.play("woo", { v: .22, rate: .5, pan }); break;
+      case "fail": [7, 5, 4, 1, 0].forEach((d, i) => this.string(S, d, t + i * .19, .5, -1)); this.play("bell", { v: .4, rate: .7, at: t + .9 }); break;
+      case "stamp": this.play("don", { v: 1 }); this.play("clap", { v: .7, rate: .7 }); break;
+      case "finish": this.play("bell", { v: .7, rate: 1.12, hall: .8 }); [0, 4, 5, 7, 9, 10, 12, 14].forEach((d, i) => this.string(S, d, t + i * .09, .55)); this.play("woo", { v: .4, at: t + .2, hall: .8 }); break;
+    }
+  },
+};
+
+// ───────────────────────────── the run: state, physics, rules ─────────────────────────────
+const STEP = 1 / 120, FULL = 24, SEATS = [[-.84, -1.12], [.84, -1.12], [-.84, .18], [.84, .18], [0, 1.42]];
+const GRADES = [["可", "Passable"], ["良", "Fine"], ["優", "Splendid"], ["極", "Masterwork"]], PAR = [[3000, 7500, 13000], [4000, 9500, 17000], [6000, 14000, 24000], [4500, 11000, 19000], [6000, 14000, 24000], [5000, 12000, 20000]];
+const game = { mode: "title", t: 0, seed: 1833, course: null, raft: null, stage: 0, first: 0, endless: false, score: 0, stageFrom: 0, laps: 0, auto: false, beat: 0, slow: 1, slowT: 0, best: { journey: 0, endless: 0 }, seals: [], photos: [], stats: null, swimmers: [], clawT: 0, claws: [], finaleT: 0, hints: {}, visited: 0 };
+const input = { steer: 0, paddle: 0, brace: false, dragon: false }, keys = new Set(), touch = { steer: 0, brace: false, used: false };
+const HC = {}, FL = {}, HB = {};
+
+function newRaft(s, u) { return { s, u, vs: 9, vu: 0, y: 0, vy: 0, h: 0, vh: 0, yaw: 0, yawV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0, flex: 0, wet: true, air: 0, coyote: 0, charge: 0, braced: false, spin: 0, apex: 0, inv: 0, surge: 0, koi: 0, dragon: 0, dragonVis: 0, crew: ["in", "in", "in", "in"], squash: 0, stun: 0, tube: 0, perfect: false, hops: 0 }; }
+function begin(stage = 0, endless = false, score = 0) {
+  const g = game; g.endless = endless; g.first = score || g.keep ? g.first : stage; g.keep = false; g.stage = endless ? 0 : stage; g.score = g.stageFrom = score; g.laps = 0; g.swimmers = []; g.claws = []; g.slow = 1; g.slowT = 0; g.finaleT = 0; g.beat = 0; g.t = 40;
+  g.simRand = mulberry(g.seed + 99); g.course = new Course(endless ? (g.seed * 7919 + 13) | 0 : 1833);
+  if (endless) { writeStage(g.course, stage, 0); extendScroll(); } else for (let k = 0; k < 6; k++) writeStage(g.course, k);
+  g.course.koi.sort((a, b) => a.s - b.s); g.koiLo = 0; g.moverLo = 0;
+  const st = g.course.stages[g.stage], s = st.s0 + (st.belowFalls ? 30 : 8), c = g.course.at(s, HC), r = g.raft = newRaft(s, c.line); r.y = r.h = g.course.height(s, r.u, g.t, c); while (g.course.koi[g.koiLo]?.s < s) g.koiLo++;
+  g.stageStats = { hits: 0 }; world.reset(); trail.clear();
+}
+const kindAt = (i) => game.course.stages[i]?.k ?? 0;
+function extendScroll() { const c = game.course; while (c.stages.length < game.stage + 2 || c.end < (game.raft?.s ?? 0) + 700) { const n = c.stages.length; writeStage(c, (c.stages.at(-1).k + 1) % 5, n); c.koi.sort((a, b) => a.s - b.s); } }
+const mult = () => game.raft.dragon > 0 ? 8 : 1 + floor(game.raft.koi / 6);
+function award(points, label, opt = {}) { const n = Math.round(points * mult() / 10) * 10; game.score += n; if (label) fx("trick", { label, n, ...opt }); }
+function gainKoi(n) { const r = game.raft, was = r.koi; r.koi = clamp(r.koi + n, 0, FULL); if (r.koi === FULL && was < FULL) fx("ready"); }
+
+function eject(dirU) {
+  const g = game, r = g.raft, on = [0, 1, 2, 3].filter((i) => r.crew[i] === "in"); if (r.inv > 0) return; r.inv = 1.7;
+  if (!on.length) { overboard(); return; }
+  const i = on[floor(g.simRand() * on.length)], side = SEATS[i][0]; r.crew[i] = "water"; g.stats.swims++;
+  g.swimmers.push({ i, s: r.s + 1.5, u: clamp(r.u + side * 1.6, -g.course.at(r.s, HB).hw + 1.5, HB.hw - 1.5), vs: max(r.vs, 9) + 4, vu: (dirU || sign(side)) * 3, y: r.y + 1, vy: 6.5, t: 0 }); fx("eject", { i });
+}
+function overboard() { if (game.mode !== "play") return; game.mode = "fail"; game.finaleT = 0; game.raft.vy = 5; fx("fail"); }
+function hit(sev, ns, nu, what) {
+  const g = game, r = g.raft; if (r.braced) sev *= .5; g.shake = max(g.shake ?? 0, sev * .055); r.squash = min(1, sev * .08);
+  if (sev < 5.5) { if (sev > 1.5) fx("bump", { sev, ns, nu }); return; }
+  r.stun = .25; if (r.inv > 0) return; g.stats.hits++; g.stageStats.hits++; const lost = sev > 10.5 ? Math.ceil(r.koi / 2) : min(3, r.koi); r.koi -= lost; fx("hit", { sev, lost, what }); if (sev > 10.5) { g.slow = .25; g.slowT = .16; eject(nu); } else r.inv = .6;
+}
+
+function step(dt) {
+  const g = game, r = g.raft, C = g.course; g.t += dt; g.beat += dt * STAGES[kindAt(g.stage)].bpm / 60; const c = C.at(r.s, HC), title = g.mode === "title";
+  if (g.auto && g.mode === "play") autopilot();
+  const dragon = r.dragon > 0, steer = r.stun > 0 ? input.steer * .4 : input.steer, brace = input.brace && !dragon; r.stun -= dt; r.inv -= dt; r.surge = max(0, r.surge - dt);
+  C.flow(r.s, r.u, c, FL);
+
+  // ── along and across ──
+  const cy = cos(r.yaw), sy = sin(r.yaw), hAt = (ds, du) => C.height(r.s + ds, r.u + du, g.t, C.at(r.s + ds, HB)), hF = hAt(cy * 1.7, sy * 1.7), hR = hAt(-cy * 1.7, -sy * 1.7), hP = hAt(-sy, cy), hS = hAt(sy, -cy), h0 = C.height(r.s, r.u, g.t, c), h = (h0 * 2 + hF + hR) / 4;
+  const slopeS = (hF - hR) / 3.4 * cy - (hP - hS) / 2 * sy, slopeU = (hF - hR) / 3.4 * sy + (hP - hS) / 2 * cy;
+  if (r.wet || dragon) {
+    const pulse = .7 + .6 * max(0, sin(g.beat * TAU)); let push = brace ? 0 : input.paddle > 0 ? 9.5 * pulse : input.paddle < 0 ? -9 : 2.4; if (dragon) push = 15; if (r.surge > 0) push += 13 * min(1, r.surge * 2);
+    r.vs += ((FL.s - r.vs) * (dragon ? .9 : 1.45) + push - G * clamp(slopeS, -1, 1) * .24) * dt;
+    r.vu += ((FL.u - r.vu) * 3.2 + steer * (brace ? 17 : dragon ? 38 : 29) - G * clamp(slopeU, -1, 1) * .5 - c.k * r.vs * r.vs * .34) * dt;
+  } else { r.vs -= (r.vs - 15) * .05 * dt; r.vu += (steer * 13 - r.vu * .9) * dt; }
+  if (!title) { r.s += r.vs * dt; r.u += r.vu * dt; }
+  const wall = c.hw - 1.25; if (abs(r.u) > wall && c.ext < 20) { const k = sign(r.u), v = r.vu * k; r.u = k * wall; if (v > 0) { r.vu = -k * v * .45; if (v > 4) { r.yawV -= k * v * .35; hit(v * .72, 0, -k, "bank"); } } r.vs -= r.vs * .5 * dt; } else if (c.ext >= 20 && abs(r.u) > 25) { r.vu -= sign(r.u) * (abs(r.u) - 25) * 9 * dt; }
+  if (C.wave && r.s > C.wave.a + 40 && r.s < C.wave.b) r.u = max(r.u, -18);
+
+  // ── the hull: a spring on the surface that is free to leave it ──
+  const vh = clamp((h - r.h) / dt, -45, 22); r.vh = lerp(r.vh, vh, .35); r.h = h;
+  if (dragon) { const top = h + 1.25; r.vy = max(r.vy - G * dt, r.y < top ? (top - r.y) * 9 : -40); r.y += r.vy * dt; r.wet = r.y < top + .8; r.air = 0; }
+  else {
+    const pen = h - r.y, before = r.wet; r.wet = pen > -.12; let a = -G; if (pen > 0) a += clamp(95 * pen + 9 * (r.vh - r.vy), -5, 150); r.vy = clamp(r.vy + a * dt, -34, 17); r.y += r.vy * dt; if (r.y < h - .9) { r.y = h - .9; r.vy = max(r.vy, r.vh); }
+    if (r.wet) { r.coyote = .13; if (r.air > 0 && pen > .02) land(before); } else { r.coyote -= dt; if (pen < -.3) { if (!r.air) { r.spin = 0; r.apex = 0; r.hops = 0; r.armed = false; } r.air += dt; r.apex = max(r.apex, -pen); } }
+  }
+
+  // ── one button: brace, duck, coil, leap ──
+  if (brace) r.charge = min(1, r.charge + dt / .5);
+  else if (r.braced && !title) { if (r.coyote > 0 && !dragon) { const p = r.perfect = goldenMoment(c, h); r.vy = clamp(max(r.vy, r.vh * .7), 0, 7) + 3.5 + 3.1 * r.charge + (p ? 2.7 : 0); r.wet = false; r.coyote = 0; r.air = max(r.air, .001); r.armed = false; r.spin = 0; r.apex = 0; r.hops = 0; fx("leap", { perfect: p }); if (p) { r.surge = .5; gainKoi(1); } } r.charge = 0; }
+  r.braced = brace;
+
+  // ── attitude ──
+  const airborne = r.air > .1 && !dragon;
+  if (airborne) { if (!steer) r.armed = true; else if (r.air > .42) r.armed = true; const falling = r.y - h < 1.1 && r.vy < -2; if (steer && r.armed && !falling) r.yawV = damp(r.yawV, steer * 8.6, 9, dt); else { const rest = Math.round(r.yaw / PI) * PI; r.yawV = damp(r.yawV, clamp((rest - r.yaw) * 11, -11, 11), 14, dt); } r.spin += r.yawV * dt; }
+  else { const want = steer * .42 + clamp(r.vu / max(8, r.vs), -.35, .35); r.yaw = wrapPi(r.yaw); r.yawV += ((want - r.yaw) * 26 - r.yawV * 7.5) * dt; }
+  r.yaw += r.yawV * dt;
+  const pT = airborne ? clamp(Math.atan2(r.vy, max(9, r.vs)) * .8, -.75, .6) : Math.atan((hF - hR) / 3.4) - (brace ? .05 : 0), rT = airborne ? -r.vu * .02 - r.yawV * .025 : Math.atan((hP - hS) / 2) - (r.vu - FL.u) * .021;
+  r.pitchV += ((pT - r.pitch) * (airborne ? 34 : 120) - r.pitchV * 13) * dt; r.pitch += r.pitchV * dt; r.rollV += ((rT - r.roll) * 110 - r.rollV * 12) * dt; r.roll += r.rollV * dt; r.flex = damp(r.flex, clamp((hF + hR - 2 * h0) * .09, -.13, .13), 14, dt); r.squash = max(0, r.squash - dt * 2.4);
+  if (title) return;
+  // pinned against the rocks: water piles up behind the raft until the crew heaves it over
+  r.free = max(0, (r.free ?? 0) - dt); r.pin = r.vs < 3.2 && !dragon && input.paddle >= 0 ? (r.pin ?? 0) + dt : max(0, (r.pin ?? 0) - dt * 2);
+  if (r.pin > .75) { r.pin = 0; r.free = 1.3; r.vs = 12; r.vy = 8.5; r.wet = false; r.coyote = 0; r.air = max(r.air, .001); r.armed = false; r.spin = 0; r.apex = 0; r.inv = max(r.inv, 1.4); fx("heave"); }
+  contacts(c, dt, dragon); swim(dt); if (r.wet && !dragon) trail.mark(r.s, r.u, g.t, 1); else trail.mark(r.s, r.u, g.t, dragon ? .9 : 0);
+  if (dragon) { r.dragon -= dt; if (r.dragon <= 0) { r.dragon = 0; r.koi = 0; r.vy = 3; r.surge = .6; fx("dragonEnd"); } } else if (input.dragon && r.koi >= FULL && g.mode === "play") { r.dragon = 7.5; r.inv = 8; fx("dragon"); } input.dragon = false;
+  if (g.mode !== "play") return;
+  g.score += r.vs * dt * mult() * .5; g.stats.top = max(g.stats.top, r.vs); progress(c, dt);
+}
+// The instant that turns a leap into a flight: a wave crest, a lip, or the last beat before a log.
+function goldenMoment(c, h) {
+  const g = game, r = g.raft, C = g.course; for (const f of C.near(r.s + 4)) if (f.t === DROP || f.t === BOOM || f.t === KICK) { if (f.t === KICK && abs(r.u - f.u) > f.w + 1) continue; const t = (f.s - r.s) / max(6, r.vs); if (t > -.09 && t < .29) return true; }
+  const a = C.height(r.s + 4, r.u, g.t, C.at(r.s + 4, HB)), b = C.height(r.s - 4, r.u, g.t, C.at(r.s - 4, HB)); return h - b > .32 && h - a > -.12;
+}
+function land(before) {
+  const g = game, r = g.raft, air = r.air, power = max(0, r.vh - r.vy); r.air = 0; r.apexT = false; r.squash = min(1, power * .055); g.shake = max(g.shake ?? 0, min(.5, power * .022)); fx("land", { power, air }); if (g.mode !== "play" || air < .42) return;
+  const turns = Math.round(abs(r.spin) / PI), off = abs(wrapPi(r.yaw, PI)); g.stats.air = max(g.stats.air, air); g.stats.leaps++; r.spin = 0;
+  if (off > 1 && air > .6) { r.vs *= .7; r.koi = max(0, r.koi - 2); fx("wobble"); return; }
+  let name = air > 1.9 ? "Flight" : air > 1.35 ? "Soar" : air > .85 ? "Boof" : "Hop", pts = 90 * pow(air, 1.5) + turns * 110 * (1 + turns * .25); if (turns) name = air > .85 ? `${name} ${turns * 180}` : `${turns * 180}`; if (r.perfect) pts += 60;
+  award(pts, name, { level: (air > .85) + (air > 1.35) + (turns > 1) + (turns > 3), gold: r.perfect }); r.surge = max(r.surge, .3 + air * .35 + turns * .12); if (turns || air > .85) gainKoi(1 + (turns > 1)); r.perfect = false;
+}
+
+function contacts(c, dt, dragon) {
+  const g = game, r = g.raft, C = g.course, cy = cos(r.yaw), sy = sin(r.yaw), clearY = r.y;
+  for (const f of C.near(r.s)) {
+    const x = r.s - f.s, w = r.u - f.u;
+    if (f.t === ROCK && !f.dead) {
+      if (abs(x) > f.r + 4 || r.free > 0) continue; const top = (f.top ??= C.still(f.s - f.r * 2.4, f.u, C.at(f.s - f.r * 2.4, HB))) + f.h * .72;
+      if (dragon) { if (hypot(x, w) < f.r + 3.2) { f.dead = true; world.dirty = true; award(80, null); fx("smash", { f }); } continue; }
+      if (clearY > top) { if (hypot(x, w) < f.r + .8 && !f.over && r.air > .15) { f.over = true; r.hops++; award(70, r.hops === 1 ? "Rock hop" : null); } continue; }
+      let bx = 0, bw = 0, bd = 9; for (const q of [-1.15, 0, 1.15]) { const X = x + cy * q, W = w + sy * q, d = hypot(X, W); if (d < bd) { bd = d; bx = X; bw = W; } } const gap = bd - f.r - 1.12;
+      if (gap < 0) {
+        const nx = bx / (bd || 1), nw = bw / (bd || 1), v = r.vs * nx + r.vu * nw; r.s -= nx * gap; r.u -= nw * gap;
+        if (v < 0) { r.vs -= 1.35 * v * nx; r.vu -= 1.5 * v * nw; if (r.vs < 1) { r.vs = max(r.vs, -2.5); r.vu += (nw >= 0 ? 1 : -1) * 3.2; } r.yawV += clamp((nw * r.vs - nx * r.vu) * .35, -7, 7) * (abs(nw) < .9 ? 1 : .3); f.hit = g.t; hit(-v, nx, sign(nw), "rock"); }
+      } else if (!f.passed && x > 0) { f.passed = true; if (gap < 1.05 && r.vs > 13 && !r.air && g.t - (f.hit ?? -9) > 1) { g.stats.close++; award(60, "Close"); fx("near", { side: -sign(w) }); } }
+    } else if (f.t === HOLE && r.wet && !dragon && !f.done && x > .5 && x < 4 && abs(w) < f.w + .5) { f.done = true; if (r.braced) { r.vs *= .85; award(80, "Punched through"); } else { r.vs *= .55; hit(7.5, -1, 0, "hole"); } }
+    else if (f.t === WHIRL) { const d = hypot(x, w) / f.r; if (d < 1.35) { f.in = true; if (d < .3 && !f.done && r.wet && !dragon) { f.done = true; r.yawV += f.spin * 13; r.vs *= .6; hit(7, 0, 0, "whirlpool"); } } else if (f.in && x > 0) { f.in = false; if (!f.done && r.vs > 12) { f.done = true; r.surge = .9; award(220, "Slingshot", { level: 2 }); fx("swirl"); } } }
+    else if ((f.t === BAR || f.t === BOOM) && !f.done && x > -1.2 && x < 3) {
+      f.done = true; const y = r.y - c.y; if (dragon) { award(150, null); fx("smash", { f }); continue; }
+      if (f.t === BAR) { if (y > f.h + .5) award(260, "Over the rope", { level: 2 }); else if (r.braced) { award(120, "Ducked"); fx("duck"); } else hit(12, -1, 0, "rope"); }
+      else if (y > f.h - .28 || r.air > .12) award(140, "Cleared"); else { r.vs *= .38; r.vy = 6; hit(12.5, -1, 0, "log"); }
+    }
+  }
+  for (const m of C.movers) {
+    if (m.s < r.s - 40 || m.s > r.s + 220 || m.dead) continue; const q = C.at(m.s, HB); C.flow(m.s, m.u, q, FB); m.s += FB.s * m.vs * dt; m.u = clamp(m.u + FB.u * m.vs * dt, -q.hw + 2, q.hw - 2); m.yaw += m.yv * dt * .5; if (abs(m.s - r.s) > 9) continue;
+    const ax = m.kind === "log" ? sin(m.yaw) : cos(m.yaw), aw = m.kind === "log" ? cos(m.yaw) : sin(m.yaw), x = r.s - m.s, w = r.u - m.u, t = clamp(x * ax + w * aw, -m.half, m.half), dx = x - ax * t, dw = w - aw * t, d = hypot(dx, dw), gap = d - m.r - 1.35;
+    if (gap < 0) { if (dragon) { m.dead = true; award(100, null); fx("smash", { f: { s: m.s, u: m.u, r: 1.4 } }); continue; } if (r.y - r.h > m.h - .2) { if (!m.over) { m.over = true; award(110, m.kind === "log" ? "Log hop" : "Over the boat", { level: 1 }); } continue; } const nx = dx / (d || 1), nw = dw / (d || 1), v = (r.vs - q.v * m.vs) * nx + r.vu * nw; r.s -= nx * gap; r.u -= nw * gap; m.yv += nw * .6; if (v < 0) { r.vs -= 1.3 * v * nx; r.vu -= 1.4 * v * nw - (nw >= 0 ? 1 : -1) * 2; hit(-v * .85, nx, sign(nw), m.kind); } }
+  }
+  // koi leap to a raft that comes close enough
+  const reach = dragon ? 7.5 : 2.5; for (let i = g.koiLo; i < C.koi.length; i++) { const k = C.koi[i]; if (k.s < r.s - 12) { if (i === g.koiLo) g.koiLo++; continue; } if (k.s > r.s + 9) break; if (!k.got && abs(k.s - r.s) < (dragon ? 7 : 2.6) && abs(k.u - r.u) < reach && (dragon || k.y - (r.y - r.h) < 2.6)) { k.got = true; g.stats.koi++; g.score += 20 * mult(); if (!dragon) gainKoi(1); fx("koi", { k }); } }
+  // under the wave: claws let go of the lip and come down on the line
+  const W = C.wave; if (W && r.s > W.a + 90 && r.s < W.b - 70) { r.tube += dt; const high = smooth(-3, -14, r.u); g.score += dt * mult() * (60 + 200 * high); r.vs += high * 3.4 * dt; g.clawT -= dt; if (g.clawT <= 0) { g.clawT = 1.05; g.claws.push({ s: r.s + r.vs * 1.45, u: clamp(r.u + (g.simRand() - .5) * 7, -15, 5), t: 1.35 }); } } else if (r.tube > 1 && W && r.s > W.b - 70) { award(r.tube * 90, `Under the wave ${r.tube.toFixed(1)}s`, { level: 4 }); r.tube = 0; }
+  for (const k of g.claws) { k.t -= dt; if (k.t <= 0 && !k.done) { k.done = true; fx("claw", { k }); if (!dragon && hypot(k.s - r.s, k.u - r.u) < 3.9 && !(r.y - r.h > 2.5)) hit(11.5, -.4, sign(r.u - k.u), "claw"); } } g.claws = g.claws.filter((k) => k.t > -.4);
+}
+const FB = {};
+
+function swim(dt) {
+  const g = game, r = g.raft, C = g.course;
+  for (const w of g.swimmers) {
+    const c = C.at(w.s, HB); w.t += dt; C.flow(w.s, w.u, c, FB); const ahead = w.s - r.s, pace = FB.s * (ahead > 34 ? .45 : ahead < -1 ? 1.2 : .82); const h = C.height(w.s, w.u, g.t, c);
+    if (w.y > h + .1 || w.vy > 0) { w.vy -= G * dt; w.y += w.vy * dt; if (w.y < h) { w.y = h; w.vy = 0; fx("plop", { w }); } } else { w.y = h; w.vs += (pace - w.vs) * 1.8 * dt; w.vu += (FB.u + clamp(r.u - w.u, -1, 1) * 1.7 - w.vu) * 2 * dt; }
+    w.s += w.vs * dt; w.u = clamp(w.u + w.vu * dt, -c.hw + 1.4, c.hw - 1.4);
+    for (const f of C.near(w.s)) if (f.t === ROCK && !f.dead) { const x = w.s - f.s, q = w.u - f.u, d = hypot(x, q), o = f.r + .7; if (d < o) { w.s += x / d * (o - d); w.u += q / d * (o - d) + (q >= 0 ? 1 : -1) * 2 * dt; } }
+    if (w.t > .7 && abs(ahead) < 3.6 && abs(w.u - r.u) < 3.3 && r.y - r.h < 2.4) { r.crew[w.i] = "in"; w.done = true; g.stats.saved++; award(250, "Got you", { level: 1 }); fx("rescue", { w }); }
+    else if (w.t > 15 || ahead < -26) { r.crew[w.i] = "gone"; w.done = true; fx("ashore", { w }); }
+  }
+  g.swimmers = g.swimmers.filter((w) => !w.done);
+}
+
+function progress(c, dt) {
+  const g = game, r = g.raft, C = g.course, st = C.stages[g.stage];
+  if (C.finish && !g.endless && r.s > C.finish - 1) { g.mode = "finale"; g.finaleT = 0; r.vy = max(r.vy, 11.5); r.wet = false; r.air = .2; r.vs = max(r.vs, 21); r.coyote = 0; g.slow = .32; g.slowT = 9; finishStage(); fx("finale"); return; }
+  if (r.s >= st.s1 && C.stages[g.stage + 1]) { finishStage(); g.stage++; r.crew = ["in", "in", "in", "in"]; g.swimmers = []; g.stageFrom = g.score; g.stageStats = { hits: 0 }; if (g.endless) { g.laps++; extendScroll(); } fx("gate"); }
+  if (g.endless && C.end < r.s + 700) extendScroll();
+}
+function finishStage() { const g = game, k = kindAt(g.stage), gained = g.score - g.stageFrom, n = PAR[k].filter((p) => gained >= p).length; g.seals[g.endless ? g.laps : k] = { grade: n, score: gained, k }; }
+
+function autopilot() {
+  const g = game, r = g.raft, C = g.course; let aim = C.lineAt(r.s + r.vs * .5 + 3), brace = false; const w = g.swimmers.find((q) => q.s > r.s - 1 && q.s < r.s + 22); if (w && abs(w.u - aim) < 4) aim = w.u;
+  for (const k of g.claws) if (k.t > 0 && abs(k.u - aim) < 4.6 && k.s - r.s < 34) aim = k.u + (k.u < -6 ? 5.2 : -5.2);
+  for (const f of [...C.near(r.s), ...C.near(r.s + 20)]) { const d = f.s - r.s; if (f.t === BAR && d > -2.5 && d < 9) brace = true; if ((f.t === BOOM || f.t === DROP || (f.t === KICK && abs(f.u - r.u) < 4)) && d > r.vs * .13 && d < r.vs * .13 + 11) brace = true; }
+  input.steer = clamp((aim - r.u) * .42 - r.vu * .06, -1, 1); if (abs(input.steer) < .1) input.steer = 0; input.paddle = 1; input.brace = brace; input.dragon = r.koi >= FULL && g.autoDragon !== false;
+}
+
+// ───────────────────────────── the theatre: raft, crew, dragon, spray ─────────────────────────────
+const canvas = $("view"), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 16 / 9, .4, 1500); renderer.autoClear = false; renderer.info.autoReset = false;
+const quad = new THREE.BufferGeometry(); quad.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+const sky = new THREE.Mesh(quad, skyMaterial), postScene = new THREE.Scene(), postCam = new THREE.Camera(), postMesh = new THREE.Mesh(quad, postMaterial); sky.frustumCulled = postMesh.frustumCulled = false; sky.renderOrder = -10; scene.add(sky); postScene.add(postMesh);
+let target, quality = { scale: 1, slow: 0, fast: 0 };
+function resize() {
+  const w = innerWidth, h = innerHeight, dpr = min(devicePixelRatio || 1, 1.5) * quality.scale; renderer.setPixelRatio(1); renderer.setSize(max(2, w * dpr | 0), max(2, h * dpr | 0), false); const W = canvas.width, H = canvas.height; target?.dispose(); target?.depthTexture?.dispose();
+  target = new THREE.WebGLRenderTarget(W, H, { count: 2, samples: 4, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType), minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); target.textures[1].minFilter = target.textures[1].magFilter = THREE.NearestFilter;
+  const u = postMaterial.uniforms; u.tColor.value = target.textures[0]; u.tInfo.value = target.textures[1]; u.tDepth.value = target.depthTexture; u.uRes.value.set(W, H); u.uPx.value = max(1, H / 760); camera.aspect = w / h; camera.updateProjectionMatrix(); quality.dpr = dpr;
+}
+
+const trail = {
+  data: new Float32Array(4096 * 4), last: -1, clear() { this.data.fill(0); this.last = -1; this.tex.needsUpdate = true; },
+  mark(s, u, t, k) { const i = floor(s * 2); if (i === this.last) return; for (let q = this.last < 0 || i - this.last > 20 || i < this.last ? i : this.last + 1; q <= i; q++) this.data.set([u, q / 2, t, k], (q & 4095) * 4); this.last = i; this.tex.needsUpdate = true; },
+  at(s, fallback) { const i = floor(s * 2), o = (i & 4095) * 4; return this.data[o + 3] > 0 && abs(this.data[o + 1] - i / 2) < 1 ? this.data[o] : fallback; },
+};
+trail.tex = new THREE.DataTexture(trail.data, 64, 64, THREE.RGBAFormat, THREE.FloatType); U.uTrail.value = trail.tex;
+
+const world = {
+  chunks: new Map(), dirty: true, pools: null,
+  init() { carveTemplates(); const P = (t, n, m) => new Pool(t, n, scene, m); this.pools = { rocks: T.rocks.map((t) => P(t, 160)), koi: P(T.koi, 120, koiMat), log: P(T.log, 24), boat: P(T.boat, 16), lamp: P(T.floatLamp, 90) }; },
+  reset() { for (const c of this.chunks.values()) c.dispose(scene); this.chunks.clear(); this.dirty = true; ridgeS = NaN; this.stream(99); },
+  stream(limit = 1) {
+    const s = game.raft.s, a = max(0, floor((s - 34) / CHUNK)), b = floor(min(s + 292, game.course.end - 45) / CHUNK); let made = 0;
+    for (const [i, c] of this.chunks) if (i < a || i > b) { c.dispose(scene); this.chunks.delete(i); this.dirty = true; }
+    for (let i = a; i <= b && made < limit; i++) if (!this.chunks.has(i)) { this.chunks.set(i, new Chunk(game.course, i, scene)); this.dirty = true; made++; }
+    if (this.dirty) this.stones();
+  },
+  stones() { this.dirty = false; const C = game.course, r = game.raft, v = V3(), c = {}; for (const p of this.pools.rocks) p.begin(); for (const f of C.feats) if (f.t === ROCK && !f.dead && f.s > r.s - 40 && f.s < r.s + 300) { C.at(f.s, c); C.world(f.u, C.still(f.s, f.u, c) - f.h * .12, v, c); this.pools.rocks[f.v].push(place(v.x, v.y, v.z, f.rot, f.r * 1.06, f.h * .95 + .15, f.r * 1.06)); } for (const p of this.pools.rocks) p.end(); },
+};
+
+// particles: droplets, leaves, snow, sparks and the claw splashes, all cut from the same paper
+const spray = {
+  N: 1500, n: 0, P: [], init() { const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); for (const [n, z] of [["iPos", 3], ["iData", 4], ["iInk", 2]]) { const a = new THREE.InstancedBufferAttribute(new Float32Array(this.N * z), z); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); } this.g = g; this.mesh = new THREE.Mesh(g, particleMaterial); this.mesh.frustumCulled = false; scene.add(this.mesh); },
+  add(x, y, z, vx, vy, vz, size, life, shape = 0, role = R.foam, tone = 0, grav = 14, o = {}) { if (this.P.length >= this.N) this.P.splice(0, 60); this.P.push({ x, y, z, vx, vy, vz, size, life, age: 0, shape, role, tone, grav, drag: o.drag ?? .4, rot: o.rot ?? 0, rv: o.rv ?? 0, st: o.st ?? 1, grow: o.grow ?? 0, sway: o.sway ?? 0 }); },
+  update(dt) {
+    const A = this.g.attributes; let w = 0; for (const p of this.P) { p.age += dt; if (p.age >= p.life) continue; const k = 1 - p.drag * dt; p.vx *= k; p.vz *= k; p.vy = p.vy * k - p.grav * dt; p.x += p.vx * dt + (p.sway ? sin(p.age * 3 + p.rot) * p.sway * dt : 0); p.y += p.vy * dt; p.z += p.vz * dt; p.rot += p.rv * dt; this.P[w++] = p; } this.P.length = w; this.n = w;
+    for (let i = 0; i < w; i++) { const p = this.P[i], q = p.age / p.life, s = p.size * smooth(2.4, 7, hypot(p.x - camera.position.x, p.y - camera.position.y, p.z - camera.position.z)) * (p.grow ? min(1, .25 + q * p.grow) * (1 - smooth(.55, 1, q)) : min(1, (1 - q) * 3)); A.iPos.setXYZ(i, p.x, p.y, p.z); A.iData.setXYZW(i, s, p.rot, p.shape, p.st); A.iInk.setXY(i, p.role, p.tone); } this.g.instanceCount = w; for (const n of ["iPos", "iData", "iInk"]) { A[n].clearUpdateRanges(); A[n].addUpdateRange(0, w * A[n].itemSize); A[n].needsUpdate = true; }
+  },
+  at(s, u, lift = 0, v = V3()) { const C = game.course, c = C.at(s, SC); return C.world(u, C.height(s, u, game.t, c) + lift, v, c); },
+  burst(s, u, n, power, fwd = 0, lift = 0) { const v = this.at(s, u, lift), th = SC.th, fx = sin(th), fz = -cos(th); for (let i = 0; i < n; i++) { const a = rnd(TAU), k = rnd(.3, 1) * power; this.add(v.x + cos(a) * rnd(1.4), v.y + rnd(.3), v.z + sin(a) * rnd(1.4), cos(a) * k * .7 + fx * fwd, rnd(.5, 1.15) * power * .95, sin(a) * k * .7 + fz * fwd, rnd(.09, .1 + power * .035), rnd(.6, 1.25), 0, R.foam, 0, 17); } },
+  claws(s, u, n, size, fwd = 0) { const v = this.at(s, u, -.2), fx = sin(SC.th) * fwd, fz = -cos(SC.th) * fwd; for (let i = 0; i < n; i++) { const a = n === 1 ? 0 : (i / (n - 1) * 2 - 1); this.add(v.x + cos(SC.th) * a * size * .55, v.y, v.z + sin(SC.th) * a * size * .55, fx + cos(SC.th) * a * 3, 2.2, fz + sin(SC.th) * a * 3, size * rnd(.8, 1.15), rnd(.5, .75), 3, R.foam, (floor(rnd(4)) + .5) / 4, 7, { grow: 4.5, rot: -a * .5 }); } },
+};
+const SC = {};
+
+const raftGroup = new THREE.Group(), crew = [], dragon = {};
+function rig() {
+  const hull = new THREE.Mesh(T.raft.geometry(), raftMat); raftGroup.add(hull); scene.add(raftGroup);
+  T.crew.forEach((t, i) => { const g = new THREE.Group(), body = new THREE.Mesh(t.geometry(), inkMat), arms = [0, 1].map(() => new THREE.Mesh(T.arm[i].geometry(), inkMat)), paddle = new THREE.Mesh(T.paddle.geometry(), inkMat); g.add(body, ...arms, paddle); raftGroup.add(g); crew.push({ g, body, arms, paddle, a: V3(0, .9, -.3), b: V3(0, 0, -1), lean: V3(), lift: 0 }); });
+  // dragon power-up: a scaled tube re-posed every frame along the wake, and a carved head
+  const n = dragon.n = 56, k = dragon.k = 12, pos = new Float32Array((n + 1) * (k + 1) * 3), nor = new Float32Array(pos.length), dat = new Float32Array((n + 1) * (k + 1) * 4), idx = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= k; j++) dat.set([R.c3, j / k, .31, i / n], (i * (k + 1) + j) * 4); for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) { const a = i * (k + 1) + j, b = a + k + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = inkGeometry(pos, nor, dat); g.setIndex(idx); dragon.geo = g; dragon.body = new THREE.Mesh(g, inkMaterial({ SCALES: 1 })); dragon.head = new THREE.Mesh(T.head.geometry(), inkMat); dragon.body.frustumCulled = dragon.head.frustumCulled = false; dragon.body.visible = dragon.head.visible = false; scene.add(dragon.body, dragon.head);
+}
+const UP = V3(0, 1, 0), vA = V3(), vB = V3(), vC = V3(), vD = V3(), aim = (mesh, from, to, stretch) => { vC.subVectors(to, from); const l = vC.length() || 1; mesh.position.copy(from); mesh.quaternion.setFromUnitVectors(UP, vC.multiplyScalar(1 / l)); if (stretch) mesh.scale.set(1, l, 1); };
+function pose(i, dt, beat) {
+  const g = game, r = g.raft, m = crew[i], swimmer = g.swimmers.find((w) => w.i === i), sd = i === 4 ? .3 : SEATS[i][0] > 0 ? 1 : -1, aboard = i === 4 || r.crew[i] === "in"; m.g.visible = aboard || !!swimmer; if (!m.g.visible) return;
+  const parent = aboard ? raftGroup : scene; if (m.g.parent !== parent) parent.add(m.g); m.paddle.visible = aboard;
+  const A = vA, B = vB, t = g.t; let lx = 0, lz = 0, lift = 0;
+  if (!aboard) { const c = g.course.at(swimmer.s, SC); g.course.world(swimmer.u, swimmer.y - .52 + sin(t * 5 + i) * .08, m.g.position, c); m.g.rotation.set(swimmer.vy ? t * 7 : .1, -c.th + PI + sin(t * 2) * .4, 0); const q = sin(t * 11 + i * 2); A.set(-.5, 1.35 + q * .22, -.1); B.set(.5, 1.35 - q * .22, -.1); m.a.lerp(A, .4); m.b.lerp(B, .4); aim(m.arms[0], vD.set(-.22, .62, 0), m.a, true); aim(m.arms[1], vD.set(.22, .62, 0), m.b, true); return; }
+  const air = r.air > .16 || g.mode === "finale", dead = g.mode === "fail" && i === 4, row = r.dragon > 0 ? 0 : input.paddle, ph = (beat * (row > 0 ? 1 : .5) + (i % 2) * .02) % 1, drive = ph < .45, z = drive ? lerp(-1.05, .5, smooth(0, .45, ph)) : lerp(.5, -1.05, smooth(.45, 1, ph)), up = drive ? 0 : sin((ph - .45) / .55 * PI) * .62;
+  if (i === 4) { A.set(.25, .92, -.36); B.set(-input.steer * .95 + .25, -.35, 1.5); lz = -input.steer * .16; if (air) { A.set(-.55, 1.62, 0); B.set(1.1, 1.8, .2); lift = .1; } else if (r.braced) { A.set(.2, .6, -.42); B.set(.3, .1, 1.3); lx = -.4; lift = -.17; } }
+  else if (air) { A.set(-sd * .62, 1.42 + .12 * sin(t * 13 + i), -.05); B.set(sd * 1.15, 1.72 + .12 * sin(t * 13 + i + 1), -.2); lift = .13; lx = .12; }
+  else if (r.dragon > 0) { A.set(-sd * .3, 1.3, -.2); B.set(sd * .5, 2.6 + .2 * sin(t * 8 + i), .1); }
+  else if (r.braced) { A.set(-sd * .12, .56, -.5); B.set(sd * .95, .1, -.75); lx = -.62; lz = sd * .3; lift = -.2; }
+  else { const pull = 1 - max(0, input.steer * sd) * .5; A.set(sd * .26, 1.0 + up * .24, -.36 + z * .16); B.set(sd * (1.05 + up * .25), -.62 + up * 1.35, z * pull - .12); if (row < 0) B.z = -.5 - z * .5; lx = (drive ? 1 : -1) * -.12 + z * .2 - .1; lz = -sd * .14 - input.steer * .13; }
+  if (dead) { m.g.position.y += dt; }
+  const q = 1 - exp(-20 * dt); m.a.lerp(A, q); m.b.lerp(B, q); m.lean.x = damp(m.lean.x, lx - r.pitch * .5, 13, dt); m.lean.z = damp(m.lean.z, lz - r.roll * .55, 13, dt); m.lift = damp(m.lift, lift - r.squash * .16, 16, dt);
+  const [sx, szz] = SEATS[i], base = i === 4 ? .72 : .6; m.g.position.set(sx, base + m.lift + r.flex * (szz * szz - 1.6), szz); m.g.rotation.set(m.lean.x, 0, m.lean.z);
+  vC.subVectors(m.b, m.a).normalize(); m.paddle.position.copy(m.a); m.paddle.quaternion.setFromUnitVectors(vD.set(0, -1, 0), vC); const grip = vB.copy(m.a).addScaledVector(vC, .82), s0 = i === 4 ? 1.1 : 1; aim(m.arms[0], vA.set(-sd * .24 || -.24, .64 * s0, -.02), m.a, true); aim(m.arms[1], vA.set(sd * .24 || .24, .64 * s0, -.02), grip, true);
+}
+function poseDragon(dt) {
+  const g = game, r = g.raft, C = g.course; r.dragonVis = damp(r.dragonVis, r.dragon > 0 ? 1 : 0, r.dragon > 0 ? 5 : 3.2, dt); const on = r.dragonVis > .02; dragon.body.visible = dragon.head.visible = on; if (!on) return;
+  const { n, k, geo } = dragon, P = geo.attributes.position, N = geo.attributes.normal, front = r.s + 7.6, L = 34, sink = (1 - r.dragonVis) * 5, pt = (s, out) => { const back = r.s - s, u = back < 0 ? r.u + input.steer * -back * .25 : trail.at(s, r.u), c = C.at(s, SC), ride = smooth(5, 1.5, abs(back)), near = back < 3 ? r.y - 1.0 : -1e9, h = C.height(s, u, g.t, c); return C.world(u + sin(back * .3 - g.t * 3) * smooth(3, 12, back) * 1.7, max(near, h + lerp(sin(back * .42 + g.t * 5.2) * 1.5 - .1, .35, ride)) + smooth(2, 7.6, -back) * 2.5 - sink, out, c); }, a = V3(), b = V3(), d = V3(), side = V3(), up = V3();
+  for (let i = 0; i <= n; i++) { const t = i / n, s = front - t * L; pt(s, a); pt(s + .4, b); d.subVectors(b, a).normalize(); side.crossVectors(d, UP).normalize(); up.crossVectors(side, d); const rad = (.72 + .5 * smooth(0, .22, t)) * (1 - smooth(.45, 1, t) * .93); for (let j = 0; j <= k; j++) { const q = j / k * TAU, crest = j === 0 || j === k ? 1.5 + .5 * (i % 2) : 1, x = sin(q) * rad, y = cos(q) * rad * crest, o = i * (k + 1) + j; P.setXYZ(o, a.x + side.x * x + up.x * y, a.y + side.y * x + up.y * y, a.z + side.z * x + up.z * y); N.setXYZ(o, side.x * sin(q) + up.x * cos(q), side.y * sin(q) + up.y * cos(q), side.z * sin(q) + up.z * cos(q)); } }
+  P.needsUpdate = N.needsUpdate = true; pt(front + .5, a); pt(front - 1.5, b); d.subVectors(a, b).normalize(); dragon.head.position.copy(a); dragon.head.position.y += .35; dragon.head.rotation.set(Math.asin(clamp(d.y, -.7, .7)) + sin(g.t * 5) * .06, Math.atan2(-d.x, -d.z) - input.steer * .25, -input.steer * .2, "YXZ"); dragon.head.scale.setScalar(1.75);
+}
+
+// ───────────────────────────── camera ─────────────────────────────
+const cam = { p: V3(), l: V3(), fov: 62, roll: 0, snap: true, s: 0 }, camC = {};
+function shoot(dt, real) {
+  const g = game, r = g.raft, C = g.course; let fov, roll = 0; const P = vA, L = vB;
+  if (g.mode === "title") { const c = C.at(r.s - 8.4, camC); C.world(r.u - 1.6 + sin(real * .16) * .5, r.h + 3 + sin(real * .23) * .2, P, c); const q = C.at(r.s + 12, camC); C.world(r.u - 6.6, r.h + 2.2, L, q); fov = 50; }
+  else if (g.mode === "finale") { const c = C.at(r.s - 15.5, camC); C.world(r.u - 2.4, C.height(r.s - 15.5, r.u - 2.4, g.t, c) + 2.1, P, c); P.y = max(P.y, c.y + 2.6); L.set(P.x + .2, P.y + 5.4, P.z - 30); fov = 60; }
+  else {
+    const back = 8.4 + r.vs * .055 + r.dragonVis * 4.5 + (r.air > .1 ? min(1.6, r.air * 1.6) : 0), s = r.s - back, c = C.at(s, camC), tube = C.wave && r.s > C.wave.a + 40 && r.s < C.wave.b ? 1 : 0, u = r.u * .84 + r.vu * -.05 + tube * 1.2, surf = C.height(s, clamp(u, -c.hw, c.hw), g.t, c); C.world(u, max(surf + 2.3, r.y + 3.7 + r.dragonVis * 2.4 + r.vs * .012), P, c);
+    const q = C.at(r.s + 13, camC), hy = C.at(r.s + 9, HB).y + (r.h - C.at(r.s, HC).y) * .6; C.world(r.u * .8 + r.vu * .3 + q.line * .1, lerp(r.y, hy, .55) + .75 - r.dragonVis * .6, L, q); fov = 60 + clamp(r.vs - 12, 0, 16) * 1.15 + r.dragonVis * 9 + (r.surge > 0 ? 3 : 0); roll = -r.vu * .0045 - r.roll * (tube ? .32 : .07);
+  }
+  const k = cam.snap ? 1 : 1 - exp(-dt * (g.mode === "finale" ? 9 : 13)), kl = cam.snap ? 1 : 1 - exp(-dt * 11); if (cam.mode !== g.mode && (g.mode === "finale" || cam.mode === "title" || g.mode === "title")) { cam.p.copy(P); cam.l.copy(L); } cam.mode = g.mode;
+  // follow in the river's frame so speed never drags the camera behind
+  if (!cam.snap && cam.last) { vD.copy(P).sub(cam.last); if (vD.length() < 6) { cam.p.add(vD.multiplyScalar(.92)); } vD.copy(L).sub(cam.lastL); if (vD.length() < 6) cam.l.add(vD.multiplyScalar(.9)); } cam.last = (cam.last ?? V3()).copy(P); cam.lastL = (cam.lastL ?? V3()).copy(L);
+  cam.p.lerp(P, k); cam.l.lerp(L, kl); cam.fov = cam.snap ? fov : damp(cam.fov, fov, 5, dt); cam.roll = damp(cam.roll, roll, 7, dt); cam.snap = false; g.shake = max(0, (g.shake ?? 0) - dt * 1.5); const sh = g.shake * g.shake * 1.1;
+  camera.position.copy(cam.p); camera.position.x += sin(real * 61) * sh; camera.position.y += sin(real * 73 + 1) * sh; camera.up.set(0, 1, 0); camera.lookAt(cam.l); camera.rotateZ(cam.roll + sin(real * 47) * sh * .05); if (abs(camera.fov - cam.fov) > .02) { camera.fov = cam.fov * (camera.aspect < 1.4 ? 1.12 : 1); camera.updateProjectionMatrix(); } camera.updateMatrixWorld();
+}
+
+// ───────────────────────────── consequences: every event, seen and heard ─────────────────────────────
+function fx(name, o = {}) {
+  const g = game, r = g.raft, pan = clamp((o.k?.u ?? o.f?.u ?? r.u) - r.u, -8, 8) / 9;
+  switch (name) {
+    case "trick": pop(o.label, o.n, o); audio.cue("trick", o); break;
+    case "koi": { const v = spray.at(o.k.s, o.k.u, o.k.y); for (let i = 0; i < 7; i++) spray.add(v.x, v.y + .2, v.z, rnd(-3, 3), rnd(2, 6), rnd(-3, 3) - r.vs * cos(SC.th) * .6, rnd(.12, .24), .5, 0, i % 3 ? R.foam : R.gold, 0, 13); school.unshift({ x: v.x, y: v.y, z: v.z, t: 0 }); audio.cue("koi", { pan }); break; }
+    case "bump": audio.cue("bump", { pan }); spray.burst(r.s, r.u, 8, 3.5, r.vs * .5); break;
+    case "hit": audio.cue("hit"); spray.burst(r.s + 1, r.u, 40, 9, 4); spray.claws(r.s + 1.6, r.u, 3, 3.6, 3); flash(.16); if (o.lost) pop(`${o.lost} koi scattered`, 0, { bad: true }); for (let i = 0; i < o.lost; i++) school.pop(); break;
+    case "heave": audio.cue("leap", { perfect: true }); pop("Heave!", 0, { level: 1 }); spray.burst(r.s, r.u, 26, 7, 4); break;
+    case "eject": audio.cue("eject"); say("hint-swim", "Crew in the water! Steer over them", 3.2, 3); break;
+    case "plop": spray.burst(o.w.s, o.w.u, 12, 5, 8); break;
+    case "rescue": audio.cue("rescue"); if (!game.swimmers.some((w) => !w.done)) hintT = min(hintT, .01); spray.burst(r.s, r.u, 18, 6, r.vs); break;
+    case "ashore": pop("Swam ashore", 0, { bad: true }); break;
+    case "leap": audio.cue("leap", o); spray.burst(r.s - 1, r.u, o.perfect ? 26 : 12, o.perfect ? 7 : 4.5, r.vs * .6); if (o.perfect) { spray.claws(r.s - .5, r.u, 2, 3, r.vs * .5); const v = spray.at(r.s, r.u, .3); for (let i = 0; i < 16; i++) spray.add(v.x, v.y, v.z, rnd(-6, 6) + sin(SC.th) * r.vs * .8, rnd(2, 8), rnd(-6, 6) - cos(SC.th) * r.vs * .8, .22, .6, 4, R.gold, 0, 9); } break;
+    case "land": if (o.power > 2) { audio.cue("land", o); const p = min(1, o.power / 22); spray.burst(r.s + .8, r.u, 10 + p * 80, 4 + p * 9, r.vs * .72); if (o.power > 5) spray.claws(r.s + 1.4, r.u, 2 + (p > .3) + (p > .6) * 2, 2.6 + p * 5, r.vs * .72); } break;
+    case "wobble": pop("Sideways!", 0, { bad: true }); audio.cue("bump"); break;
+    case "duck": audio.cue("duck"); break;
+    case "near": audio.cue("near", { pan: o.side * .6 }); break;
+    case "swirl": audio.cue("swirl"); break;
+    case "smash": { audio.cue("smash", { pan }); const v = spray.at(o.f.s, o.f.u ?? r.u, .6); for (let i = 0; i < 22; i++) spray.add(v.x, v.y, v.z, rnd(-9, 9), rnd(3, 13), rnd(-9, 9) - r.vs * .5, rnd(.2, .7), rnd(.6, 1.1), 0, i % 2 ? R.rock : R.gold, rnd(), 20); spray.claws(o.f.s, o.f.u ?? r.u, 3, 4, r.vs * .4); g.shake = max(g.shake ?? 0, .35); break; }
+    case "gate": { audio.cue("gate"); const k = kindAt(g.stage), S = STAGES[k], seal = g.seals[g.endless ? g.laps - 1 : kindAt(g.stage - 1)]; banner(S.name, g.endless ? `Print ${g.laps + 1} of the endless scroll` : S.line, seal); audio.setSong(k); hudStage(); g.visited = max(g.visited, k); break; }
+    case "ready": audio.cue("ready"); break;
+    case "dragon": audio.cue("dragon"); school.length = 0; flash(.6); g.shake = .8; g.slow = .35; g.slowT = .35; pop("The dragon wakes", 0, { big: true, gold: true }); spray.burst(r.s, r.u, 90, 13, r.vs); spray.claws(r.s + 4, r.u, 5, 8, r.vs * .8); g.want = 50; break;
+    case "dragonEnd": spray.burst(r.s, r.u, 60, 10, r.vs * .8); audio.cue("land", { power: 14 }); break;
+    case "claw": { const v = spray.at(o.k.s, o.k.u); spray.burst(o.k.s, o.k.u, 46, 12, 2); spray.claws(o.k.s, o.k.u, 4, 7, 0); audio.cue("claw", { pan }); g.shake = max(g.shake ?? 0, .3); break; }
+    case "fail": audio.cue("fail"); g.failT = 0; break;
+    case "finale": audio.cue("finish"); $("hud").classList.add("off"); $("touch").classList.add("hidden"); spray.burst(r.s, r.u, 80, 12, r.vs * .7); spray.claws(r.s - 1, r.u, 4, 6, r.vs * .6); break;
+  }
+}
+const school = [];   // the koi swimming with you: your multiplier, made visible
+let flashT = 0; const flash = (v) => { flashT = max(flashT, v); };
+
+function ambience(dt, real) {
+  const g = game, r = g.raft, k = kindAt(g.stage), S = STAGES[k], c = g.course.at(r.s, SC), th = c.th, p = raftGroup.position, moving = g.mode !== "title", rate = (n) => rnd() < n * dt;
+  const ahead = (d, side, y) => vA.set(p.x + sin(th) * d + cos(th) * side, p.y + y, p.z - cos(th) * d + sin(th) * side);
+  if (S.snow) for (let i = 0; i < 2; i++) if (rate(34)) { const v = ahead(rnd(2, 46), rnd(-22, 22), rnd(6, 16)); spray.add(v.x, v.y, v.z, rnd(-1, 1), -2.4, rnd(-1, 1), rnd(.09, .2), 4, 0, R.snow, 0, 0, { sway: 1.6, rot: rnd(9), drag: 0 }); }
+  if (k === 2 && rate(30)) { const v = ahead(rnd(2, 50), rnd(-20, 20), rnd(5, 14)); spray.add(v.x, v.y, v.z, rnd(-2, 2), -2, rnd(-1, 1), rnd(.22, .42), 4.5, 1, R.leaf, rnd(), 0, { sway: 3, rot: rnd(9), rv: rnd(-4, 4), drag: 0, st: 1.5 }); }
+  if (S.night) { if (rate(9)) { const v = ahead(rnd(5, 44), rnd(-13, 13), rnd(.6, 4)); spray.add(v.x, v.y, v.z, rnd(-.6, .6), rnd(-.2, .4), 0, .13, 2.6, 4, R.glow, 0, 0, { sway: 1.5, rot: rnd(9) }); } if (rate(.62)) firework(ahead(rnd(150, 225), rnd(-95, 95), rnd(48, 84))); }
+  g.boltT = (g.boltT ?? 4) - dt; if (S.rain && g.boltT < 0) { g.boltT = rnd(5, 11); flash(.5); audio.cue("thunder", { v: rnd(.5, 1), pan: rnd(-.7, .7) }); } if (S.rain) for (let i = 0; i < 2; i++) if (rate(40)) { const v = spray.at(r.s + rnd(2, 34), rnd(-c.hw, c.hw), .06); spray.add(v.x, v.y, v.z, 0, 0, 0, rnd(.3, .6), .22, 2, R.foam, 0, 0, { st: .35, grow: 3 }); }
+  if (!moving) return;
+  // the raft's own water: bow spray, paddle drips, falls mist
+  const rough = g.rough; if (r.wet && r.dragonVis < .5 && rate(20 + rough * 70)) { const sd = rnd() < .5 ? -1 : 1, v = spray.at(r.s + 1.5 * cos(r.yaw), r.u + 1.5 * sin(r.yaw) + sd * .9, .1), f = r.vs * .75; spray.add(v.x, v.y, v.z, sin(th) * f + cos(th) * sd * rnd(1, 4), rnd(1.5, 4 + rough * 4), -cos(th) * f + sin(th) * sd * rnd(1, 4), rnd(.08, .24), .6, 0, R.foam, 0, 14); } if (r.wet && rough > .5 && rate(rough * 5)) spray.claws(r.s + 2.2, r.u + rnd(-1, 1), 1, rnd(1.6, 3), r.vs * .7);
+  if (r.dragon > 0) for (let i = 0; i < 3; i++) { const v = ahead(rnd(-9, 3), rnd(-2.5, 2.5), rnd(-1, 1.5)), f = r.vs * .5; spray.add(v.x, v.y, v.z, sin(th) * f + rnd(-4, 4), rnd(2, 9), -cos(th) * f + rnd(-4, 4), rnd(.14, .4), .7, i ? 0 : 4, i ? R.foam : R.gold, 0, 13); }
+  for (const f of g.course.near(r.s + 14)) if (f.t === DROP && f.h > 2 && rate(26)) { const s = f.s + f.len + rnd(3), v = spray.at(s, rnd(-c.hw, c.hw), .2); spray.add(v.x, v.y, v.z, rnd(-1, 1), rnd(3, 5 + f.h * .5), rnd(-3, 1), rnd(.2, .5), 1, 0, R.foam, 0, 9); }
+  const W = g.course.wave; if (W && r.s > W.a + 40 && r.s < W.b) for (let i = 0; i < 3; i++) if (rate(26)) { const s = r.s + rnd(-3, 60), q = g.course.at(s, SC); g.course.world(rnd(-7, -1), q.y + rnd(20, 24), vA, q); spray.add(vA.x, vA.y, vA.z, rnd(0, 3), -1, 0, rnd(.16, .5), 1.7, 0, R.foam, 0, 13); }
+}
+function firework(v) { const x = v.x, y = v.y, z = v.z, role = [R.gold, R.red, R.glow, R.c4, R.light][floor(rnd(5))], n = 46, big = rnd(11, 20); for (let i = 0; i < n; i++) { const a = i / n * TAU * 3, q = i % 3 === 0 ? .5 : 1, e = rnd(-1, 1), k = sqrt(1 - e * e) * big * q; spray.add(x, y, z, cos(a) * k, e * big * q, sin(a) * k * .4, rnd(.9, 1.5), rnd(1.1, 1.8), 4, i % 3 ? role : R.glow, 0, 4.5, { drag: 1.2 }); } audio.cue("burst", { pan: rnd(-.8, .8) }); }
+
+function drawKoi(dt) {
+  const g = game, r = g.raft, C = g.course, P = world.pools.koi, v = V3(), c = {}, t = g.t; P.begin();
+  for (let i = g.koiLo; i < C.koi.length; i++) { const k = C.koi[i]; if (k.s > r.s + 170) break; if (k.got) continue; C.at(k.s, c); const near = smooth(60, 20, k.s - r.s), hop = k.y ? 0 : pow(max(0, sin(t * 2.2 + k.ph)), 3) * .5 * near; C.world(k.u, C.height(k.s, k.u, t, c) + (k.y || .1) + hop, v, c); const e = 1.35 + (k.y ? .1 : 0); P.push(place(v.x, v.y, v.z, -c.th + (k.y ? sin(t * 3 + k.ph) * .3 : PI + sin(t * 1.3 + k.ph) * .35), e, e, e, k.y ? .5 + sin(t * 4 + k.ph) * .5 : hop * .9)); }
+  while (school.length > r.koi) school.pop(); while (school.length < r.koi) school.push({ x: raftGroup.position.x, y: raftGroup.position.y, z: raftGroup.position.z, t: 1 });
+  if (g.mode !== "title") school.forEach((f, i) => { f.t = min(1, f.t + dt * 1.5); const row = floor(i / 6), lane = i % 6, sd = lane % 2 ? 1 : -1, off = sd * (2.1 + (lane >> 1) * .95) + sin(t * 1.7 + i) * .3, s = r.s + 2.4 - row * 2.1 - (lane >> 1) * .9 + sin(t * 2.3 + i * 1.9) * .5, u = clamp(trail.at(s, r.u) + off, -c.hw + .5, 30), q = C.at(s, c), leap = r.air > .1 ? min(1, r.air * 3) * max(0, sin(min(1, r.air / .9) * PI)) * 1.5 : max(0, sin(t * 1.4 + i * 2.6) - .93) * 9; C.world(clamp(u, -q.hw + .5, q.hw - .5), C.height(s, u, t, q) + .03 + leap, v, q); const k = f.t * f.t; f.x = lerp(f.x, v.x, max(.25, k)); f.y = lerp(f.y, v.y, max(.25, k)) + sin(f.t * PI) * .28; f.z = lerp(f.z, v.z, max(.25, k)); P.push(place(f.x, f.y, f.z, -q.th - r.vu * .03 + sin(t * 5 + i) * .12, .92, .92, .92, leap * .3)); });
+  P.end();
+  const M = world.pools; M.log.begin(); M.boat.begin(); for (const m of C.movers) if (!m.dead && m.s > r.s - 30 && m.s < r.s + 280) { const q = C.at(m.s, c), h = C.height(m.s, m.u, t, q); C.world(m.u, h + (m.kind === "log" ? .12 : .1), v, q); const hb = C.height(m.s + 3, m.u, t, C.at(m.s + 3, c)), pt = m.kind === "boat" ? Math.atan((hb - h) / 3) : 0; C.at(m.s, c); M[m.kind].push(place(v.x, v.y, v.z, -c.th - m.yaw + (m.kind === "boat" ? PI : 0), m.kind === "log" ? .95 : 1, undefined, undefined, -pt, m.kind === "log" ? 0 : sin(t * 1.3 + m.s) * .08)); } M.log.end(); M.boat.end();
+  M.lamp.begin(); for (let i = max(0, g.stage - 1); i <= g.stage + 1; i++) { const st = C.stages[i]; if (!st || !STAGES[st.k].night) continue; const a = max(st.s0 + 10, floor((r.s - 14) / 5) * 5), b = min(st.s1 || C.end, r.s + 200); for (let s = a; s < b; s += 5) { const n = hash2(s, 5), sd = n < .5 ? -1 : 1, q = C.at(s, c), u = sd * q.hw * (.68 + .26 * hash2(s, 9)), push = exp(-((s - r.s) ** 2 + (u - r.u) ** 2) * .16) * sign(u - r.u) * 1.6; C.world(clamp(u + push, -q.hw + .6, q.hw - .6), C.height(s, u, t, q), v, q); M.lamp.push(place(v.x, v.y, v.z, n * 9 + t * .2, 1.05, undefined, undefined, sin(t * 2 + s) * .1, cos(t * 1.7 + s) * .1)); } } M.lamp.end();
+}
+
+// ───────────────────────────── paper slips: the HUD ─────────────────────────────
+const HAT = (c) => `<svg class="hat" viewBox="0 0 44 44"><path class="fill" d="M22 8 C28 13 38 22 42 28 C34 33 10 33 2 28 C6 22 16 13 22 8Z" fill="#${c}" stroke="#1c2440" stroke-width="2.4" stroke-linejoin="round"/><path d="M22 9 L15 30 M22 9 L29 30 M22 9 L22 31" stroke="#1c2440" stroke-width="1" fill="none" opacity=".55"/><path class="fill" d="M13 32 C15 40 29 40 31 32" fill="#f1c9a0" stroke="#1c2440" stroke-width="2.2"/></svg>`;
+$("crew").innerHTML = ["f0e6d0", "e0a53a", "5d8f63", "d88a92"].map(HAT).join("");
+$("koiBar").innerHTML = Array.from({ length: FULL }, (_, i) => `<path transform="translate(${6.5 + i * 13} ${10.5 + sin(i * .75) * 3.2})" d="M5 0 C3 -3.6 -1 -3.4 -3 0 L-6 -3 L-6 3 L-3 0 C-1 3.4 3 3.6 5 0Z"/>`).join("");
+const hats = [...$("crew").children], koiMarks = [...$("koiBar").children], shown = {};
+const put = (id, v) => { if (shown[id] !== v) { shown[id] = v; $(id).textContent = v; } };
+const PAD = () => touch.used;
+function hudStage() { const S = STAGES[kindAt(game.stage)]; put("stageKanji", S.kanji); put("stageNum", game.endless ? String(game.laps + 1) : S.num); }
+function hud() {
+  const g = game, r = g.raft; put("score", floor(g.score).toLocaleString("en-US")); put("mult", `×${mult()}`); put("speed", `${Math.round(r.vs * 2.6)} km/h`);
+  r.crew.forEach((s, i) => { const k = `hat${i}`; if (shown[k] !== s) { shown[k] = s; hats[i].classList.toggle("gone", s !== "in"); hats[i].classList.toggle("water", s === "water"); } });
+  const fill = r.dragon > 0 ? Math.ceil(r.dragon / 7.5 * FULL) : r.koi; if (shown.koi !== fill) { shown.koi = fill; koiMarks.forEach((m, i) => m.classList.toggle("on", i < fill)); }
+  const full = r.koi >= FULL && !(r.dragon > 0); if (shown.full !== full) { shown.full = full; $("koiRow").classList.toggle("full", full); $("koiHint").innerHTML = full ? (PAD() ? "Tap Dragon" : "<kbd>Shift</kbd> wake the dragon") : "koi school"; $("tDragon").classList.toggle("hidden", !full); }
+  const C = g.course, st = C.stages[g.stage], f = g.endless ? (r.s - st.s0) / max(1, st.s1 - st.s0) : clamp(r.s / (C.finish ?? C.end)); const x = (36 + 118 * clamp(f)).toFixed(1); if (shown.x !== x) { shown.x = x; $("jDot").setAttribute("cx", x); $("jDot").setAttribute("cy", (17 + sin(x * .32) * 2.6).toFixed(1)); }
+  const w = g.swimmers.find((q) => q.t > .5), m = $("marker"); if (w && g.mode === "play") { const c = C.at(w.s, SC); C.world(w.u, w.y + .5, vA, c); vA.project(camera); const behind = vA.z > 1, X = clamp((vA.x * (behind ? -1 : 1) * .5 + .5) * innerWidth, 60, innerWidth - 60), Y = clamp(behind ? innerHeight - 120 : (-vA.y * .5 + .5) * innerHeight, 90, innerHeight - 120); m.style.display = "block"; m.style.transform = `translate(${X.toFixed(0)}px,${Y.toFixed(0)}px)`; m.dataset.t = w.s < r.s - 2 ? (PAD() ? "behind you" : "behind! hold S") : `${max(0, Math.round(w.s - r.s))} m`; } else if (m.style.display !== "none") m.style.display = "none";
+}
+function pop(label, n = 0, { bad, gold, big, level = 0 } = {}) { const box = $("pops"), e = document.createElement("div"); e.className = `pop${bad ? " bad" : ""}${gold ? " gold" : ""}${big || level > 1 ? " big" : ""}`; e.textContent = label; if (n) { const s = document.createElement("small"); s.textContent = `+${n.toLocaleString("en-US")}`; e.append(s); } box.append(e); while (box.children.length > 3) box.firstChild.remove(); setTimeout(() => e.remove(), 1250); }
+function banner(name, line, seal) { const b = $("banner"); b.querySelector("h2").textContent = name; b.querySelector("p").textContent = seal ? `${line}${/[.!?]$/.test(line) ? "" : "."} Last print: ${GRADES[seal.grade][1].toLowerCase()}.` : line; b.classList.remove("on"); void b.offsetWidth; b.classList.add("on"); }
+let hintT = 0;
+function say(id, html, sec = 3.4, times = 2) { const g = game; g.hints[id] = (g.hints[id] ?? 0) + 1; if (g.hints[id] > times) return; $("hint").innerHTML = html; $("hint").classList.add("on"); hintT = sec; }
+function coach(dt) {
+  const g = game, r = g.raft, C = g.course, k = (a) => `<kbd>${a}</kbd>`, p = PAD(); if (hintT > 0 && (hintT -= dt) <= 0) $("hint").classList.remove("on"); if (hintT > .4 || g.auto) return; const from = r.s - C.stages[g.first]?.s0;
+  if (!g.hints.a && from > 9) return say("a", p ? "Slide your left thumb to steer. Follow the koi" : `${k("A")} ${k("D")} steer. Follow the koi`, 4, 1); if (!g.hints.b && from > 95 && !g.endless && g.first === 0) return say("b", p ? "Koi swim with you and raise your score" : `${k("W")} paddle hard. ${k("S")} hold back`, 4, 1);
+  for (const q of [r.s, r.s + 20, r.s + 40]) for (const f of C.near(q)) { const d = f.s - r.s; if (d < 6 || d > 52 || f.told) continue; const b = p ? "Hold Brace" : `Hold ${k("Space")}`; if (f.t === BOOM) { f.told = true; return say("boom", `${b} and let go just before the logs to leap`, 3, 2); } if (f.t === BAR) { f.told = true; return say("bar", `${b} to duck under the rope`, 2.8, 2); } if (f.t === KICK && !C.finish) { f.told = true; return say("kick", p ? "Off the crest: steer in the air to spin" : `Leap at the crest, then ${k("A")} ${k("D")} to spin`, 3, 2); } if (f.t === HOLE) { f.told = true; return say("hole", `White holes swallow rafts. Go around, or ${b.toLowerCase()} and punch through`, 3, 1); } if (f.t === WHIRL) { f.told = true; return say("whirl", "Skim the rim of the whirlpool and it slings you out", 3, 1); } if (f.t === FACE) { f.told = true; return say("face", "Ride high on the wave. Dodge the red rings", 3.6, 1); } }
+}
+const $on = (id, f) => $(id).addEventListener("click", (e) => { e.currentTarget.blur(); f(); });
+
+// ───────────────────────────── screens ─────────────────────────────
+const screens = ["title", "pause", "fail", "result"], show = (id) => { for (const s of screens) $(s).classList.toggle("hidden", s !== id); $("hud").classList.toggle("off", !!id && id !== "pause"); $("touch").classList.toggle("hidden", !!id || !touch.used); };
+let chosen = 0, paused = false;
+$("prints").innerHTML = STAGES.map((s, i) => `<button type="button" data-i="${i}" aria-label="Start at ${s.name}" title="${s.name}">${s.num}<small>${["Snow", "Cedar", "Maple", "Lantern", "Storm", "Wave"][i]}</small></button>`).join("");
+function choose(i) { chosen = i; [...$("prints").children].forEach((b, k) => { b.classList.toggle("sel", k === i); b.setAttribute("aria-pressed", k === i); }); if (game.mode === "title") { begin(i); game.mode = "title"; cam.snap = true; audio.setSong(i); } }
+$("prints").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { audio.start(); audio.cue("ui"); choose(+b.dataset.i); b.blur(); } });
+const newStats = () => ({ hits: 0, koi: 0, saved: 0, swims: 0, leaps: 0, air: 0, top: 0, close: 0 });
+function launch(stage, endless = false, score = 0) {
+  audio.start(); audio.cue("ui"); if (!score && !game.keep) { game.photos = []; game.seals = []; game.stats = newStats(); } begin(stage, endless, score); game.mode = "play"; paused = false; cam.snap = true; school.length = 0; spray.P.length = 0; hintT = 0; $("hint").classList.remove("on"); $("pops").textContent = ""; $("fail").style.display = "";
+  const S = STAGES[kindAt(game.stage)]; show(null); hudStage(); audio.setSong(kindAt(game.stage)); banner(endless ? "The endless scroll" : S.name, endless ? "The river never runs out of paper." : S.line);
+}
+function toTitle() { paused = false; game.keep = false; game.mode = "title"; begin(chosen); game.mode = "title"; cam.snap = true; school.length = 0; show("title"); audio.setSong(chosen); }
+function pause(on = !paused) { if (game.mode !== "play" || on === paused) return; paused = on; show(on ? "pause" : null); $("hud").classList.remove("off"); audio.cue("ui"); }
+function mute(on = !audio.muted) { audio.mute(on); $("muteBtn").textContent = `Sound: ${on ? "off" : "on"}`; }
+function retry() { game.keep = true; const g = game; if (g.endless) { g.keep = false; g.seed++; launch(chosen, true); } else launch(g.stage, false, g.stageFrom); game.keep = false; }
+function failed() { const g = game, S = STAGES[kindAt(g.stage)]; if (g.endless) { g.best.endless = max(g.best.endless, floor(g.score)); results(); return; } $("failText").textContent = `${S.name} took the whole crew.${g.stageFrom >= 1 ? ` Your ${floor(g.stageFrom).toLocaleString("en-US")} points from upstream are safe.` : " The river lets you try again."}`; show("fail"); $("fail").style.display = "grid"; $("retryBtn").focus({ preventScroll: true }); }
+function results() {
+  const g = game, end = !g.endless && g.mode === "done", key = g.endless ? "endless" : "journey", total = floor(g.score), whole = g.endless || g.first === 0, was = g.best[key], hero = g.photos[end ? 5 : g.photos.findLastIndex((p) => p)] ?? g.photos.find((p) => p); if (whole) g.best[key] = max(was, total);
+  const seals = g.seals.filter(Boolean), mean = seals.length ? Math.round(seals.reduce((a, s) => a + s.grade, 0) / seals.length) : 0, url = (p) => p.url ??= p.c.toDataURL("image/jpeg", .86);
+  $("resHead").textContent = end ? "You rode the Great Wave" : `${g.laps + 1} print${g.laps ? "s" : ""} down the scroll`; $("resTotal").textContent = total.toLocaleString("en-US"); const s = g.stats;
+  $("stats").innerHTML = [["Koi gathered", s.koi], ["Longest flight", `${s.air.toFixed(1)} s`], ["Top speed", `${Math.round(s.top * 2.6)} km/h`], ["Crew pulled back aboard", `${s.saved} of ${s.swims}`], [whole ? (total > was && was ? "New best, was" : "Best this session") : "Started at", whole ? (total > was && was ? was : g.best[key]).toLocaleString("en-US") : STAGES[g.first].name]].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join("");
+  $("hero").style.backgroundImage = hero ? `url(${url(hero)})` : ""; const hs = STAGES[hero?.k ?? 5]; $("hero").querySelector(".cart").textContent = hs.kanji; $("hero").querySelector(".seal").textContent = GRADES[mean][0]; $("hero").querySelector(".seal").title = GRADES[mean][1];
+  $("gallery").innerHTML = (g.endless ? g.photos.slice(-6) : STAGES.map((_, i) => g.photos[i])).map((p, i) => { const seal = g.endless ? p && g.seals[p.lap] : g.seals[i], k = p?.k ?? i; return `<figure class="${p ? "" : "none"}" data-i="${g.endless ? g.photos.indexOf(p) : i}"><div class="im" ${p ? `style="background-image:url(${url(p)})"` : ""}></div><figcaption><span>${STAGES[k].name}</span><i title="${seal ? GRADES[seal.grade][1] : ""}">${seal ? GRADES[seal.grade][0] : ""}</i></figcaption></figure>`; }).join("");
+  show("result"); audio.cue("stamp"); $("againBtn").focus({ preventScroll: true });
+}
+$("gallery").addEventListener("click", (e) => { const f = e.target.closest("figure"), p = f && game.photos[+f.dataset.i]; if (p) { $("hero").style.backgroundImage = `url(${p.url})`; $("hero").querySelector(".cart").textContent = STAGES[p.k].kanji; audio.cue("ui"); } });
+$on("startBtn", () => launch(chosen)); $on("endlessBtn", () => { game.seed++; launch(chosen % 5, true); }); $on("resumeBtn", () => pause(false)); $on("muteBtn", () => mute()); $on("quitBtn", toTitle); $on("retryBtn", retry); $on("failQuit", toTitle); $on("resQuit", toTitle); $on("againBtn", () => { if (game.endless) game.seed++; launch(game.endless ? chosen % 5 : game.first, game.endless); });
+
+// ───────────────────────────── hands ─────────────────────────────
+const GAMEKEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space", "ShiftLeft", "ShiftRight"]);
+addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return; const c = e.code, onButton = document.activeElement?.tagName === "BUTTON"; if (GAMEKEYS.has(c) && !(onButton && c === "Space" && game.mode !== "play")) e.preventDefault(); if (e.repeat) return; keys.add(c);
+  if (c === "KeyM") return mute();
+  if (game.mode === "title") { if ((c === "Enter" || c === "Space") && !onButton) launch(chosen); else if (/^Digit[1-6]$/.test(c)) choose(+c[5] - 1); else if (c === "ArrowRight" || c === "ArrowLeft") choose((chosen + (c === "ArrowRight" ? 1 : 5)) % 6); return; }
+  if (c === "Escape" || c === "KeyP") return pause(); if (paused || game.mode !== "play") return; if (c === "KeyR") return retry(); if (c.startsWith("Shift") || c === "KeyE") input.dragon = true;
+});
+addEventListener("keyup", (e) => keys.delete(e.code)); addEventListener("blur", () => { keys.clear(); if (!TEST) pause(true); }); document.addEventListener("visibilitychange", () => { if (document.hidden) pause(true); }); addEventListener("resize", resize);
+const held = (...a) => a.some((k) => keys.has(k)); let padWas = 0;
+function hands() {
+  if (game.auto) return; let s = held("KeyD", "ArrowRight") - held("KeyA", "ArrowLeft"), p = held("KeyW", "ArrowUp") - held("KeyS", "ArrowDown"), b = held("Space");
+  if (touch.used) { s = s || touch.steer; p = p || 1; b ||= touch.brace; }
+  const pad = navigator.getGamepads?.()?.[0]; if (pad) { const x = pad.axes[0]; if (abs(x) > .16) s = x; const y = (pad.buttons[7]?.value ?? 0) - (pad.buttons[6]?.value ?? 0); if (abs(y) > .1) p = y; b ||= pad.buttons[0]?.pressed; const now = (pad.buttons[2]?.pressed ? 1 : 0) | (pad.buttons[9]?.pressed ? 2 : 0) | (pad.buttons[0]?.pressed ? 4 : 0), hit = now & ~padWas; padWas = now; if (hit & 1) input.dragon = true; if (hit & 2) pause(); if (hit & 4 && game.mode === "title") launch(chosen); }
+  input.steer = s; input.paddle = p; input.brace = !!b;
+}
+{ let id = null, x0 = 0; const T0 = $("touch"); addEventListener("touchstart", () => { if (!touch.used) { touch.used = true; shown.full = null; if (game.mode === "play") T0.classList.remove("hidden"); } }, { passive: true });
+  T0.addEventListener("pointerdown", (e) => { if (e.target !== T0 || id !== null) return; id = e.pointerId; x0 = e.clientX; T0.setPointerCapture(id); }); T0.addEventListener("pointermove", (e) => { if (e.pointerId === id) touch.steer = clamp((e.clientX - x0) / 46, -1, 1); }); const up = (e) => { if (e.pointerId === id) { id = null; touch.steer = 0; } }; T0.addEventListener("pointerup", up); T0.addEventListener("pointercancel", up);
+  const B = $("tBrace"); B.addEventListener("pointerdown", (e) => { touch.brace = true; B.setPointerCapture(e.pointerId); }); for (const n of ["pointerup", "pointercancel"]) B.addEventListener(n, () => touch.brace = false); $("tDragon").addEventListener("pointerdown", () => input.dragon = true); $on("tPause", () => pause()); }
+
+// ───────────────────────────── the press runs ─────────────────────────────
+function photo(slot, worth) { const g = game, p = g.photos[slot]; if (p && p.worth >= worth) return; const c = p?.c ?? document.createElement("canvas"); c.width = 640; c.height = 360; const a = canvas.width / canvas.height, w = a > 16 / 9 ? canvas.height * 16 / 9 : canvas.width, h = a > 16 / 9 ? canvas.height : canvas.width * 9 / 16; c.getContext("2d").drawImage(canvas, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h, 0, 0, 640, 360); g.photos[slot] = { c, worth, k: kindAt(g.stage), lap: g.laps }; }
+let acc = 0, lastStroke = 0;
+function simulate(dt) { const g = game; if (g.slowT > 0) { g.slowT -= dt; if (g.slowT <= 0) g.slow = 1; } acc = min(acc + dt * g.slow, .1); while (acc >= STEP) { acc -= STEP; step(STEP); if (g.mode === "fail" || g.mode === "done") break; } }
+function present(dt, real) {
+  const g = game, r = g.raft, C = g.course, c = C.at(r.s, camC); world.stream(g.mode === "play" || g.mode === "finale" ? 1 : 3);
+  // which two prints are on the press, and where one ends
+  let i = g.stage; if (i > 0 && r.s < C.stages[i].s0 + 62) i--; const st = C.stages[i], a = STAGES[st.k], nx = C.stages[i + 1], b = STAGES[nx?.k ?? st.k], edge = st.s1; U.uStage.value.set(st.k, nx?.k ?? st.k); { const q = C.at(edge, SC); C.world(0, 0, U.uBoundP.value, q); U.uBoundD.value.set(sin(q.th), 0, -cos(q.th)); if (!nx) U.uBoundP.value.z -= 1e5; }
+  const mix = nx ? smooth(edge - 34, edge + 26, r.s) : 0; U.uBlend.value = mix; const sk = skyMaterial.uniforms; [a, b].forEach((S, n) => { sk.uSkyA.value[n].set(S.sunAz, S.sunEl, S.night ? 1 : 0); sk.uSkyB.value[n].set(S.fujiAz, S.fujiH, S.rain ? 1 : 0); }); postMaterial.uniforms.uRain.value = lerp(a.rain ? 1 : 0, b.rain ? 1 : 0, mix); U.uTime.value = g.t; U.uFog.value.set(lerp(a.sea ? 120 : 95, b.sea ? 120 : 95, mix), 285);
+  C.world(r.u, r.y + (g.mode === "fail" ? -.1 : 0), raftGroup.position, c); raftGroup.rotation.set(r.pitch, -c.th - r.yaw, -r.roll, "YXZ"); raftGroup.scale.set(1 + r.squash * .1, 1 - r.squash * .2, 1 + r.squash * .06); raftMat.uniforms.uFlex.value.set(r.flex, 0, 0); U.uRaft.value.set(raftGroup.position.x, r.y + .3, raftGroup.position.z, 1.75);
+  const beat = audio.beat() ?? g.beat, stroke = floor(beat * (input.paddle > 0 ? 1 : .5)); if (stroke !== lastStroke) { lastStroke = stroke; if (g.mode === "play" && r.wet && !r.braced && input.paddle && r.dragon <= 0) { audio.cue("stroke", { v: input.paddle > 0 ? 1.2 : .7, pan: stroke % 2 ? .25 : -.25 }); for (const sd of [-1, 1]) spray.burst(r.s - .6, r.u + sd * 1.7, 4, 2.8, r.vs * .7); } }
+  for (let k = 0; k < 5; k++) pose(k, dt, beat); poseDragon(dt); drawKoi(dt); if (g.mode !== "finale" || g.finaleT < 1.5) ambience(dt, real); spray.update(dt * (g.slow < 1 ? g.slow : 1));
+  U.uMarks.value.forEach((m, n) => { const k = g.claws[n]; if (k && k.t > 0) { C.world(k.u, 0, vA, C.at(k.s, SC)); m.set(vA.x, vA.z, 3.7 * (1.6 - .6 * smooth(1.35, .2, k.t)), smooth(1.35, 0, k.t)); } else m.set(0, 0, 0, 0); });
+  // sound follows the water under the hull
+  const fo = C.foam(r.s + 2, r.u, C.at(r.s + 2, camC)); let fall = 0; for (const s of [0, 20, 40]) for (const f of C.near(r.s + s)) if (f.t === DROP) fall = max(fall, clamp(f.h / 16 + .15) * smooth(64, 6, abs(f.s + 4 - r.s))); if (C.wave && r.s > C.wave.a && r.s < C.wave.b) fall = max(fall, .7 * smooth(C.wave.a, C.wave.a + 90, r.s));
+  g.rough = damp(g.rough ?? .2, clamp(.18 + fo * .4 + (r.vs - 10) * .018 + abs(r.vh) * .035 + fall * .3), 5, dt); const still = g.mode === "title" || paused || g.mode === "done";
+  audio.follow(dt, { rough: still ? .16 : g.rough, falls: still ? 0 : fall, air: r.air > .2 && !still, dragon: r.dragon > 0, level: still ? .5 : 1, quiet: paused || g.mode === "fail" || g.mode === "done", intensity: g.mode === "play" || g.mode === "finale" ? r.dragon > 0 ? 1.15 : SONGS[audio.song].base + g.rough * .3 + (mult() - 1) * .045 : .12 }); audio.sequence();
+  flashT = max(0, flashT - dt * 2.6); U.uFlash.value = min(.8, flashT); U.uDragon.value = r.dragonVis; const pu = postMaterial.uniforms; pu.uSpeed.value = damp(pu.uSpeed.value, g.mode === "play" ? smooth(23, 32, r.vs) * .7 : 0, 5, dt); pu.uWarm.value = r.dragonVis * .8;
+  shoot(dt, real); render();
+}
+function render() {
+  const s = skyMaterial.uniforms; s.uInv.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); s.uEye.value.copy(camera.position); renderer.info.reset(); renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+}
+function frame(dt, real) {
+  const g = game, r = g.raft; hands(); if (!paused && g.mode !== "done") simulate(dt);
+  const vis = paused || g.mode === "done" ? 0 : dt; if (g.mode === "done" && g.frozen) { audio.follow(dt, { rough: .15, falls: 0, air: false, dragon: false, level: .5, quiet: true, intensity: .3 }); audio.sequence(); return; }
+  if (paused) { audio.follow(dt, { rough: .12, falls: 0, air: false, dragon: false, level: .4, quiet: true, intensity: .1 }); audio.sequence(); render(); return; }
+  present(vis, real);
+  if (g.mode === "play") { hud(); coach(dt); const slot = g.endless ? g.laps : kindAt(g.stage); if (r.air > .3 && !r.apexT && r.vy < 1) { r.apexT = true; photo(slot, r.apex * 10 + abs(r.spin) * 2); } if (g.want) { g.wantT = (g.wantT ?? 0) + dt; if (g.wantT > .8) { photo(slot, g.want); g.want = 0; g.wantT = 0; } } }
+  else if (g.mode === "fail") { g.failT += dt; if (g.failT > .9 && g.failT - dt <= .9) failed(); }
+  else if (g.mode === "finale") { g.finaleT += dt; if (g.finaleT > 1.65) { photo(5, 1e9); g.mode = "done"; g.frozen = true; flash(1); results(); } }
+}
+
+let last = 0, slowN = 0, fastN = 0, avg = 16;
+function loop(now) {
+  requestAnimationFrame(loop); const raw = (now - last) / 1000; last = now; if (hold) return; const dt = clamp(raw, .001, .05); if (game.mode !== "done") game.frozen = false; frame(dt, now / 1000);
+  // keep the press at speed: shed resolution before frames
+  if (!TEST && !document.hidden && raw < .2) { avg = lerp(avg, raw * 1000, .06); slowN = avg > 21 ? slowN + 1 : 0; if (slowN > 80 && quality.scale > .5) { quality.scale = max(.5, quality.scale * .8); slowN = 0; avg = 16; resize(); } }
+}
+let hold = false;
+
+if (TEST) {
+  const snapshot = () => { const g = game, r = g.raft; return { mode: g.mode, paused, muted: audio.muted, time: g.t, stage: g.stage, stageName: STAGES[kindAt(g.stage)].name, endless: g.endless, score: floor(g.score), mult: mult(), seals: g.seals.map((s) => s?.grade ?? null), photos: g.photos.filter(Boolean).length, swimmers: g.swimmers.map((w) => ({ s: w.s, u: w.u })), claws: g.claws.length, stats: { ...g.stats }, course: { length: g.course.end, stages: g.course.stages.map((s) => ({ kind: s.k, start: s.s0, end: s.s1 })), finish: g.course.finish ?? null }, raft: { s: r.s, u: r.u, speed: r.vs, drift: r.vu, y: r.y, water: r.h, air: r.air, yaw: r.yaw, spin: r.spin, braced: r.braced, charge: r.charge, koi: r.koi, dragon: r.dragon, crew: [...r.crew] } }; };
+  const run = (sec) => { for (let i = 0, n = Math.round(sec / STEP); i < n; i++) { if (paused || game.mode === "done") break; if (i % 2 === 0) hands(); if (game.slowT > 0 && (game.slowT -= STEP) <= 0) game.slow = 1; step(STEP); if (game.mode === "finale" && (game.finaleT += STEP) > 1.65) break; } };
+  window.__THREE_GAME_TEST_HOOKS__ = {
+    seed(n) { game.seed = n; fxRand = mulberry(n); },
+    setState(state) {
+      game.auto = false; if (state === "title") toTitle();
+      else if (state === "active-play" || state === "stress") { launch(state === "stress" ? 4 : 2); game.auto = true; run(state === "stress" ? 14 : 11.2); if (state === "stress") { game.raft.koi = FULL; run(1); } }
+      else if (state === "fail") { launch(1); overboard(); game.failT = 1; failed(); }
+      else if (state === "win") { launch(5); window.__RAFT_TEST__.place(game.course.finish - 60, -6, 22); game.auto = true; for (let i = 0; i < 90 && game.mode === "play"; i++) run(.1); run(.4); game.finaleT = .8; game.slow = .32; game.slowT = 9; }
+      world.stream(99); cam.snap = true; return snapshot();
+    },
+    advance(sec) { run(sec); world.stream(99); return snapshot(); }, snapshot,
+  };
+  window.__THREE_GAME_DIAGNOSTICS__ = { snapshot() { const mats = new Set(); let meshes = 0, inst = 0; scene.traverse((o) => { if (o.isMesh) { meshes++; mats.add(o.material); if (o.isInstancedMesh) inst++; } }); const i = renderer.info; return { renderer: { calls: i.render.calls, triangles: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures }, scene: { meshes, materials: mats.size, instancedMeshes: inst }, settings: { dpr: quality.dpr, shadows: false, postPasses: 1 }, particles: spray.n }; } };
+  window.__RAFT_TEST__ = {
+    launch: (stage = 0, endless = false) => { launch(stage, endless); return snapshot(); }, autopilot: (on, dragonToo = true) => { game.auto = on; game.autoDragon = dragonToo; }, hold: (on) => { hold = on; }, draw: (dt = 1 / 60) => frame(dt, game.t),
+    place(s, u = game.course.lineAt(s), speed = 16) { const r = game.raft, c = game.course.at(s, HC), keep = { koi: r.koi, crew: r.crew }; Object.assign(r, newRaft(s, u), keep, { vs: speed }); r.y = r.h = game.course.height(s, u, game.t, c); let i = 0; while (game.course.stages[i + 1] && game.course.stages[i].s1 <= s) i++; game.stage = i; game.koiLo = 0; game.swimmers = []; cam.snap = true; world.stream(99); return snapshot(); },
+    give(koi) { game.raft.koi = koi; return snapshot(); }, eject() { game.raft.inv = 0; eject(1); return snapshot(); }, height: (s, u, t = game.t) => game.course.height(s, u, t, game.course.at(s, {})), lineAt: (s) => game.course.lineAt(s),
+    features: (type) => game.course.feats.filter((f) => f.t === ({ rock: ROCK, hole: HOLE, kick: KICK, drop: DROP, whirl: WHIRL, bar: BAR, boom: BOOM })[type]).map((f) => ({ s: f.s, u: f.u, r: f.r, h: f.h, w: f.w })), sync: () => ({ sim: game.beat, music: audio.beat() }), game, audio, cam, camera, world, quality, spray,
+  };
+}
+
+setTimeout(() => { world.init(); spray.init(); rig(); resize(); game.stats = newStats(); choose(0); show("title"); present(1 / 60, 0); $("load").style.opacity = 0; setTimeout(() => $("load").remove(), 650); requestAnimationFrame((t) => { last = t; requestAnimationFrame(loop); }); }, 30);
+</script>
+</body>
+</html>
