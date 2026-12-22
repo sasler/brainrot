@@ -70,6 +70,7 @@
   #tools button:hover { color: var(--gold); }
   #tip { position: absolute; left: 340px; top: 690px; width: 700px; text-align: center; font-size: 16px; line-height: 1.2; opacity: 0; transition: opacity .4s; }
   #tip.on { opacity: 1; }
+  #nudge { position: absolute; transform: translate(-50%, -50%); padding: 3px 11px 4px; border-radius: 4px; background: #14110ee8; box-shadow: 0 0 0 1px var(--gold), 0 3px 12px #000a; color: #fff6dd; font-size: 19px; line-height: 1.2; white-space: nowrap; }
   .callout { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-style: italic; color: #fff6dd; text-shadow: 0 0 4px #1a0b02, 0 1px 3px #1a0b02, 0 0 12px #1a0b02, 0 3px 26px #1a0b02; animation: rise 1.15s cubic-bezier(.2, .9, .3, 1) forwards; }
   .callout small { display: block; text-align: center; font-size: 24px; font-style: normal; color: var(--gold); }
   @keyframes rise { 0% { opacity: 0; scale: .6; } 14% { opacity: 1; scale: 1.06; } 26% { scale: 1; } 70% { opacity: 1; } 100% { opacity: 0; translate: 0 -46px; } }
@@ -159,6 +160,7 @@
       <div id="tools"><button data-do="hint">Hint<kbd>H</kbd></button><button data-do="pause">Pause<kbd>P</kbd></button><button data-do="sound">Sound on <kbd>M</kbd></button></div>
     </div>
     <div id="tip"></div>
+    <div id="nudge" aria-hidden="true" hidden></div>
     <div id="callouts" aria-hidden="true"></div>
   </section>
 
@@ -2186,7 +2188,7 @@ function* perform(beats, done) {
 }
 function play(beats) {
   if (!beats) return false;
-  hint = null; idle = 0; selected = -1; aiming = false;
+  dropHint(); idle = 0; selected = -1; aiming = false;
   const last = beats.at(-1);
   const done = () => {
     if (game.kiln >= KILN_FULL && hud.kiln < KILN_FULL) sound.ready();
@@ -2285,6 +2287,13 @@ function refreshHud(dt) {
   $('kiln').style.setProperty('--heat', hud.kiln / KILN_FULL);
   $('kiln').classList.toggle('hot', hot);
   $('kiln').setAttribute('aria-disabled', String(!hot));
+  const lone = soloHint(), row = lone >> 3;
+  $('nudge').hidden = lone < 0 || busy() || !!overlay;
+  if (lone >= 0) {
+    put('nudge', selected === lone ? 'Once more' : keyboard ? 'Space twice' : coarse ? 'Tap twice' : 'Click twice');
+    $('nudge').style.left = `${cellX(lone)}px`;
+    $('nudge').style.top = `${cellY(lone) + (row ? -1 : 1) * L.board.cell * .66}px`;
+  }
   put('kilnLabel', aiming ? 'Choose a pane' : hot ? 'Fire the kiln' : 'Kiln');
 }
 function setOverlay(name) {
@@ -2330,7 +2339,9 @@ function trySwap(a, b) {
 function choose(i) {
   if (scene?.name !== 'play' || overlay || game.over) return;
   const t = game.tiles[i];
-  idle = 0; hint = null;
+  idle = 0;
+  // The first click of the two that fire a power must not take the advice away.
+  if (soloHint() !== i) dropHint();
   if (aiming) {
     if (!busy() && !play(game.flood(i))) { sound.refuse(); toast('Choose a coloured pane.', 2); }
     return;
@@ -2344,13 +2355,30 @@ function choose(i) {
 function aim() {
   if (busy() || overlay || scene.name !== 'play' || game.over) return;
   if (game.kiln < KILN_FULL) { toast(`The kiln warms on spare glass. ${KILN_FULL - game.kiln} more.`, 3); sound.refuse(); return; }
-  aiming = !aiming; selected = -1;
+  aiming = !aiming; selected = -1; dropHint();
   if (aiming) toast('Choose a pane. Its colour floods the eight around it, and no daylight is spent.', 6);
   sound.tap();
 }
+// A hint is a pair to swap, or one power to fire where it stands. The second kind has to say so.
+const SOLO = { row: ['Lancet', 'clear its row'], col: ['Lancet', 'clear its column'], dove: ['Dove', 'send it where it is needed'], burst: ['Rosette', 'shatter all around it'], prism: ['Prism', 'take every pane of one colour'] };
+const coarse = matchMedia('(pointer: coarse)').matches;
+const soloHint = () => hint?.length === 1 ? hint[0] : -1;
+function dropHint() {
+  if (soloHint() >= 0) toastTimer = Math.min(toastTimer, .01);
+  hint = null;
+}
 function advise() {
   if (busy() || overlay || game.over) return;
-  hint = game.hint(); idle = 0;
+  dropHint();
+  hint = game.hint(); idle = 0; aiming = false;
+  const i = soloHint();
+  if (i < 0) return;
+  // A pane already in hand would turn the first click into a swap.
+  if (selected !== i) selected = -1;
+  const [name, effect] = SOLO[game.tiles[i].power], how = keyboard ? 'press Space on it' : coarse ? 'tap it' : 'click it';
+  const text = `${game.legalMoves().length ? 'This' : 'No swaps left, but this'} ${name} can fire alone: ${how} twice to ${effect}.`;
+  toast(text, Infinity);
+  announce(`${text} Row ${(i >> 3) + 1} column ${i % 8 + 1}.`);
 }
 function pause(on) {
   if (scene?.name !== 'play' || game.over || after) return;
@@ -2514,7 +2542,7 @@ function step(dt) {
       f.py = v * v * f.y + 2 * v * u * f.cy + u * u * f.to.y;
       if (!calm && Math.random() < dt * 46) particle(f.px, f.py, { size: f.small ? 7 : 11, max: .38, tint: PALETTE[f.color], vy: 14 });
     }
-    if (!busy() && !game.over && !overlay) { idle += dt; if (idle > 8 && !hint) hint = game.hint(); }
+    if (!busy() && !game.over && !overlay) { idle += dt; if (idle > 8 && !hint && !aiming) advise(); }
     if (toastTimer > 0 && (toastTimer -= dt) <= 0) $('tip').classList.remove('on');
     if (scene.season === 1 && !calm && (nextStorm -= dt) < 0) { storm = .8; nextStorm = 11 + Math.random() * 14; later(.7, () => sound.thunder()); }
     storm *= Math.exp(-dt * 5);
