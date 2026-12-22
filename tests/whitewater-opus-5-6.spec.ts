@@ -38,6 +38,8 @@ declare const window: {
     launch(stage?: number, endless?: boolean): Ride;
     autopilot(on: boolean, dragon?: boolean): void;
     hold(on: boolean): void;
+    draw(seconds: number): void;
+    quality: { scale: number };
     place(s: number, u?: number, speed?: number): Ride;
     give(koi: number): Ride;
     eject(): Ride;
@@ -48,6 +50,12 @@ declare const window: {
 
 const advance = (page: Page, seconds: number) =>
   page.evaluate((s) => window.__THREE_GAME_TEST_HOOKS__.advance(s), seconds);
+
+// Test mode keeps full resolution for inspection. CI renders on the CPU, so rule checks drop it.
+const drawLightly = (page: Page) => page.evaluate(() => {
+  window.__RAFT_TEST__.quality.scale = 0.3;
+  window.dispatchEvent(new Event("resize"));
+});
 
 test.describe("Claude Opus 5.6 Whitewater Run", {
   tag: ["@spec:whitewater-opus-5-6", "@game:whitewater/opus-5-6"],
@@ -81,6 +89,7 @@ test.describe("Claude Opus 5.6 Whitewater Run", {
       await page.waitForFunction(() => "__RAFT_TEST__" in window, null, { timeout: 60_000 });
       await expect(page.locator("#load")).toHaveCount(0, { timeout: 60_000 });
       await page.evaluate(() => window.__RAFT_TEST__.hold(true));
+      await drawLightly(page);
     });
 
     test("replays a run exactly and freezes while paused", async ({ page }) => {
@@ -229,12 +238,13 @@ test.describe("Claude Opus 5.6 Whitewater Run", {
         raft.autopilot(true, false);
         let ride = hooks.snapshot();
         for (let i = 0; i < 60 && ride.mode === "play"; i++) ride = hooks.advance(1);
-        raft.hold(false);
+        // The leap plays out on drawn frames, then the last one becomes the print.
+        for (let i = 0; i < 10; i++) raft.draw(0.2);
         return ride;
       });
       expect(sea.mode).toBe("finale");
       await expect(page.getByRole("heading", { name: "You rode the Great Wave" }))
-        .toBeVisible({ timeout: 40_000 });
+        .toBeVisible();
       await expect(page.locator("#hero")).toHaveCSS("background-image", /data:image\/jpeg/);
     });
   });
@@ -246,6 +256,7 @@ test.describe("Claude Opus 5.6 Whitewater Run", {
     const page = await context.newPage();
     await page.goto(`${GAME}?test=1`);
     await expect(page.locator("#load")).toHaveCount(0, { timeout: 60_000 });
+    await drawLightly(page);
     await page.getByRole("button", { name: "Ride the river" }).tap();
     for (const id of ["#tBrace", "#tPause", "#scoreSlip", "#koiRow", "#crew"]) {
       await expect(page.locator(id)).toBeInViewport({ ratio: 0.99 });
